@@ -20,6 +20,7 @@ import { KbModule } from './modules/kb/kb.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PublicModule } from './modules/public/public.module.js';
+import { SalesModule } from './modules/sales/sales.module.js';
 import { SupportModule } from './modules/support/support.module.js';
 import { TenantsModule } from './modules/tenants/tenants.module.js';
 import { UploadsModule } from './modules/uploads/uploads.module.js';
@@ -82,6 +83,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     HealthModule,
     PublicModule,
+    SalesModule,
     AdminContentModule,
     KbModule,
     UploadsModule,

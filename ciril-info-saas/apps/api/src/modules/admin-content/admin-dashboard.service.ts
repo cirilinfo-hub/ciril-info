@@ -18,7 +18,7 @@ export class AdminDashboardService {
     const d7 = new Date(now - 7 * DAY);
     const d30 = new Date(now - 30 * DAY);
 
-    const [customers, enquiries, content, staff, recentEnquiries, recentActivity, tickets, hosting, domains] = await Promise.all([
+    const [customers, enquiries, content, staff, recentEnquiries, recentActivity, tickets, hosting, domains, quotes] = await Promise.all([
       can('tenants:read')
         ? Promise.all([
             this.db.tenant.count(),
@@ -31,7 +31,10 @@ export class AdminDashboardService {
         ? Promise.all([
             this.db.contactInquiry.count({ where: { status: 'NEW' } }),
             this.db.contactInquiry.count({ where: { createdAt: { gte: d7 } } }),
-          ]).then(([newCount, last7Days]) => ({ new: newCount, last7Days }))
+            // Open enquiries whose follow-up day has come: all of them, and the caller's own.
+            this.db.contactInquiry.count({ where: { status: { in: ['NEW', 'CONTACTED', 'QUALIFIED'] }, nextFollowUpAt: { lte: new Date(now) } } }),
+            this.db.contactInquiry.count({ where: { status: { in: ['NEW', 'CONTACTED', 'QUALIFIED'] }, nextFollowUpAt: { lte: new Date(now) }, assignedToId: user.id } }),
+          ]).then(([newCount, last7Days, followUpsDue, myFollowUpsDue]) => ({ new: newCount, last7Days, followUpsDue, myFollowUpsDue }))
         : null,
       can('content:read') || can('products:read')
         ? Promise.all([
@@ -72,7 +75,14 @@ export class AdminDashboardService {
         : null,
       // Paid domain orders waiting for staff to register them.
       can('domains:read') ? this.db.domain.count({ where: { OR: [{ status: 'PENDING_REGISTRATION', orderInvoice: { status: 'PAID' } }, { renewals: { some: { status: 'PENDING', invoice: { status: 'PAID' } } } }, { status: 'PENDING_TRANSFER', transfers: { some: { status: { in: ['REQUESTED', 'IN_PROGRESS'] }, invoice: { status: 'PAID' } } } }] } }).then((waiting) => ({ waiting })) : null,
+      // Quotes waiting for the customer's answer, and accepted ones whose invoice is not paid yet.
+      can('billing:read')
+        ? Promise.all([
+            this.db.quote.count({ where: { status: 'SENT' } }),
+            this.db.quote.count({ where: { status: 'ACCEPTED', invoice: { status: { in: ['ISSUED', 'OVERDUE', 'PARTIALLY_PAID'] } } } }),
+          ]).then(([awaitingAnswer, awaitingPayment]) => ({ awaitingAnswer, awaitingPayment }))
+        : null,
     ]);
-    return { customers, enquiries, content, staff, recentEnquiries, recentActivity, tickets, hosting, domains };
+    return { customers, enquiries, content, staff, recentEnquiries, recentActivity, tickets, hosting, domains, quotes };
   }
 }

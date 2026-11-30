@@ -8,6 +8,7 @@
  *   tsx scripts/e2e-fixtures.ts add-domain <customer-email> <name> <pw-ending> <days-until-expiry>   (a registered domain the customer already owns)
  *   tsx scripts/e2e-fixtures.ts set-bank | clear-bank   (test bank details on the company profile, removed again afterwards)
  *   tsx scripts/e2e-fixtures.ts hosting-awaiting <customer-email> <domain>   (a hosting set-up waiting for staff, as in manual mode)
+ *   tsx scripts/e2e-fixtures.ts add-inquiry <pw-email> <name> <company>   (a website enquiry, as if sent from the contact form; prints its id)
  * Refuses to run when NODE_ENV=production and only touches @example.test addresses.
  */
 import { config } from 'dotenv';
@@ -107,6 +108,8 @@ async function main() {
     await db.tdsDeduction.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await db.creditNote.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await db.refund.deleteMany({ where: { tenantId: { in: tenantIds } } });
+    // Quotes hold on to their customer and invoice, so they go first.
+    await db.quote.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await db.payment.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await db.invoice.deleteMany({ where: { tenantId: { in: tenantIds } } });
     await db.subscription.deleteMany({ where: { tenantId: { in: tenantIds } } });
@@ -117,6 +120,12 @@ async function main() {
     await db.invitation.deleteMany({ where: { email: { startsWith: prefix, endsWith: '@example.test' } } });
     await db.user.deleteMany({ where: { id: { in: users.map((u) => u.id) } } });
     console.log(JSON.stringify({ removedUsers: users.length, removedTenants: tenantIds.length }));
+  } else if (cmd === 'add-inquiry') {
+    const [email, name, company] = args as [string, string, string];
+    testOnly(email);
+    if (!email.startsWith('pw-')) throw new Error('Test enquiries must use a pw- address');
+    const q = await db.contactInquiry.create({ data: { email, name, company, service: 'Web design', message: 'PW: we need a new website and help with SEO.' }, select: { id: true } });
+    console.log(JSON.stringify(q));
   } else if (cmd === 'add-tld') {
     const [tld, register, renew, transfer] = args as [string, string, string, string];
     if (!tld.startsWith('pw')) throw new Error('Test endings must start with "pw"');
@@ -154,7 +163,7 @@ async function main() {
     const user = await db.user.findUniqueOrThrow({ where: { email }, select: { memberships: { select: { tenantId: true }, take: 1 } } });
     const tenantId = user.memberships[0]!.tenantId;
     const sub = await db.subscription.findFirstOrThrow({ where: { tenantId, status: 'ACTIVE' }, select: { id: true, items: { select: { planId: true }, take: 1 } } });
-    const account = await db.hostingAccount.create({ data: { tenantId, subscriptionId: sub.id, planId: sub.items[0]!.planId, primaryDomain: domain, status: 'PROVISIONING' }, select: { id: true } });
+    const account = await db.hostingAccount.create({ data: { tenantId, subscriptionId: sub.id, planId: sub.items[0]!.planId!, primaryDomain: domain, status: 'PROVISIONING' }, select: { id: true } });
     await db.provisioningJob.create({ data: { tenantId, hostingAccountId: account.id, action: 'CREATE', status: 'AWAITING_STAFF', idempotencyKey: `create:${account.id}` } });
     console.log(JSON.stringify({ accountId: account.id }));
   } else if (cmd === 'add-dispute') {

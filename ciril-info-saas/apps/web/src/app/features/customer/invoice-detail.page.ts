@@ -40,6 +40,7 @@ import { openRazorpayCheckout } from './razorpay-checkout';
     ci-invoice-detail .bank div { display: grid; grid-template-columns: 140px 1fr; gap: var(--space-3); }
     ci-invoice-detail .bank dt { color: var(--color-text-secondary); }
     ci-invoice-detail .bank dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .sac { color: var(--color-text-secondary); }
     .pays { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: 14px; }
   `,
   template: `
@@ -59,6 +60,7 @@ import { openRazorpayCheckout } from './razorpay-checkout';
           <div><span>Issued</span><br />{{ i.issuedAt | date: 'd MMM y' }}</div>
           <div><span>Due</span><br />{{ i.dueAt | date: 'd MMM y' }}</div>
           @if (i.paidAt) { <div><span>Paid</span><br />{{ i.paidAt | date: 'd MMM y' }}</div> }
+          @if (i.billingSnapshot?.quote; as q) { <div><span>Quote</span><br /><a class="no-print" [routerLink]="[auth.link('/quotes'), q.id]">{{ q.number }}</a><span class="print-only">{{ q.number }}</span></div> }
         </div>
         <div class="parties">
           @if (i.billingSnapshot?.seller; as f) {
@@ -84,7 +86,7 @@ import { openRazorpayCheckout } from './razorpay-checkout';
           <thead><tr><th scope="col">Item</th><th scope="col" class="r">Tax</th><th scope="col" class="r">Amount</th></tr></thead>
           <tbody>
             @for (l of i.items; track l.description) {
-              <tr><td>{{ l.description }}</td><td class="r">{{ fmt(l.taxAmount, i.currency) }}</td><td class="r">{{ fmt(l.lineTotal, i.currency) }}</td></tr>
+              <tr><td>{{ l.description }}@if (l.sacCode) { <br /><small class="sac">SAC {{ l.sacCode }}</small> }</td><td class="r">{{ fmt(l.taxAmount, i.currency) }}</td><td class="r">{{ fmt(l.lineTotal, i.currency) }}</td></tr>
             }
             @if (+i.discountTotal > 0) { <tr><td colspan="2">Discount{{ i.billingSnapshot?.coupon ? ' (' + i.billingSnapshot?.coupon?.code + ')' : '' }}</td><td class="r">−{{ fmt(i.discountTotal, i.currency) }}</td></tr> }
             <tr class="total"><td colspan="2">Total</td><td class="r">{{ fmt(i.total, i.currency) }}</td></tr>

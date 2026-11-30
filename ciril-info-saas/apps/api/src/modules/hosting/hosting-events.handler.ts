@@ -45,7 +45,7 @@ export class HostingEventsHandler {
       }
       case 'subscription.plan_changed': {
         const newPlan = await this.db.subscriptionItem.findFirst({ where: { subscriptionId }, orderBy: { createdAt: 'asc' }, select: { planId: true } });
-        if (!newPlan || newPlan.planId === account.planId) return true;
+        if (!newPlan?.planId || newPlan.planId === account.planId) return true;
         if (!(await this.waiting(account.id, 'CHANGE_PLAN', newPlan.planId))) await this.jobs.enqueue({ tenantId: account.tenantId, accountId: account.id, action: 'CHANGE_PLAN', payload: { planId: newPlan.planId } });
         return true;
       }

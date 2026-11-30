@@ -22,7 +22,6 @@ export const PRODUCT_TYPES = [
 ] as const;
 export const PUBLISH_STATUSES = ['DRAFT', 'PUBLISHED', 'ARCHIVED'] as const;
 export const BILLING_CYCLES = ['MONTHLY', 'QUARTERLY', 'YEARLY', 'BIENNIAL', 'TRIENNIAL', 'ONE_TIME'] as const;
-export const INQUIRY_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'CLOSED', 'SPAM'] as const;
 
 // ---------- testimonials ----------
 export class TestimonialPatchDto {
@@ -133,10 +132,3 @@ export class PriceDto {
   @IsOptional() @IsNumber(money) @Min(0) @Max(100_000_000) setupFee?: number;
 }
 
-// ---------- inquiries ----------
-export class InquiryListQuery extends ListQueryDto {
-  @IsOptional() @IsIn(INQUIRY_STATUSES) status?: (typeof INQUIRY_STATUSES)[number];
-}
-export class InquiryStatusDto {
-  @IsIn(INQUIRY_STATUSES) status!: (typeof INQUIRY_STATUSES)[number];
-}
