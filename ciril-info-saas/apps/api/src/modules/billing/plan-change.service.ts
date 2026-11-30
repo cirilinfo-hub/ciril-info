@@ -48,6 +48,8 @@ export class PlanChangeService {
     if (sub.cancelAtPeriodEnd || !sub.autoRenew) {
       throw new ConflictException({ code: 'PLAN_CHANGE_UNAVAILABLE', message: 'This service is set to end, so its plan cannot be changed.' });
     }
+    // Custom work from a quote has no catalogue plan, so there is nothing to change to.
+    if (!item.plan || !item.planId) throw new ConflictException({ code: 'PLAN_CHANGE_UNAVAILABLE', message: 'This service has no other plans to change to.' });
     return { sub, planId: item.planId, productId: item.plan.productId, periodEnd: sub.currentPeriodEnd };
   }
 

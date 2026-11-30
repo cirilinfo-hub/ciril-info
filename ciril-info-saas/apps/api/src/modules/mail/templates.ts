@@ -36,6 +36,7 @@ function build(subject: string, title: string, paragraphs: string[], button?: { 
 }
 
 const IGNORE = 'If you did not request this, you can ignore this email.';
+const PERIOD = { MONTHLY: 'every month', QUARTERLY: 'every quarter', YEARLY: 'every year', BIENNIAL: 'every 2 years', TRIENNIAL: 'every 3 years' } as const;
 
 export function renderEmail(m: EmailMessage): RenderedEmail {
   switch (m.template) {
@@ -79,6 +80,20 @@ export function renderEmail(m: EmailMessage): RenderedEmail {
       return build(`Payment received for ${m.data.number}`, 'Your renewal is paid', [`We charged ${m.data.total} to your ${m.data.card} for invoice ${m.data.number}. Thank you.`], { label: 'View Invoice', url: m.data.link });
     case 'autopay-failed':
       return build(`We could not charge your card for ${m.data.number}`, 'Automatic payment did not go through', [`We tried to charge ${m.data.total} to your ${m.data.card} for invoice ${m.data.number}, but it did not go through: ${m.data.reason}`, m.data.retry ? 'We will try again tomorrow. To avoid any interruption, you can pay it now instead.' : 'Please pay the invoice yourself so your service continues without interruption.'], { label: 'Pay Invoice', url: m.data.link });
+    case 'quote-sent': {
+      const tax = m.data.taxIncluded ? ' including GST' : '';
+      const every = m.data.recurring ? `, then ${m.data.recurring.total}${tax} ${PERIOD[m.data.recurring.cycle]}` : '';
+      return build(
+        `Quote ${m.data.number} from Ciril Info: ${m.data.title}`,
+        'Your quote is ready',
+        [
+          `Hello ${m.data.organisation}, thank you for talking to us. Here is our quote for ${m.data.title}.`,
+          `It comes to ${m.data.total}${tax}${every}. It is valid until ${m.data.validUntil}.`,
+          'Open it in your client area to see every line. If it looks right, accept it there and we will send the invoice to pay. If something needs changing, decline it with a note, or simply reply to this email.',
+        ],
+        { label: 'View Quote', url: m.data.link },
+      );
+    }
     case 'ticket-reply':
       return build(`New reply on ${m.data.ref}`, `We replied to ${m.data.ref}`, [`Hi ${m.data.firstName}, our support team replied to your ticket “${m.data.subject}”.`, 'For your security the reply is shown in your client area, not in this email.'], { label: 'View Reply', url: m.data.link });
     case 'new-sign-in':

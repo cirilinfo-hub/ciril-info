@@ -7,5 +7,6 @@ import { AddressesController, AdminTenantsController, InvitationsController, Org
 @Module({
   controllers: [OrganisationController, AddressesController, InvitationsController, AdminTenantsController],
   providers: [OrganisationService, AddressesService, AdminTenantsService],
+  exports: [AdminTenantsService],
 })
 export class TenantsModule {}

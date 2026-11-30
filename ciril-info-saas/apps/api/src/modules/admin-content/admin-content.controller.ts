@@ -4,7 +4,7 @@ import { ListQueryDto } from '../../common/http/pagination.js';
 import type { AuthUser, RequestMeta } from '../auth/auth.types.js';
 import { CurrentUser, ReqMeta, RequirePlatform } from '../auth/decorators.js';
 import {
-  FaqDto, FaqListQuery, FaqPatchDto, InquiryListQuery, InquiryStatusDto, PlanDto, PlanFeaturesDto, PlanPatchDto, PriceDto, ProductDto,
+  FaqDto, FaqListQuery, FaqPatchDto, PlanDto, PlanFeaturesDto, PlanPatchDto, PriceDto, ProductDto,
   ProductPatchDto, ProjectDto, ProjectPatchDto, TestimonialDto, TestimonialPatchDto,
 } from './admin-content.dto.js';
 import { AdminContentService } from './admin-content.service.js';
@@ -80,10 +80,5 @@ export class AdminContentController {
   legal(@Param('slug') slug: string) { return this.svc.getLegal(slug); }
   @Put('settings/legal/:slug') @RequirePlatform('content:write')
   setLegal(@CurrentUser() u: AuthUser, @Param('slug') slug: string, @Body() body: Record<string, unknown>, @ReqMeta() m: RequestMeta) { return this.svc.setLegal(u, slug, body, m); }
-
-  // contact enquiries
-  @Get('inquiries') @RequirePlatform('inquiries:read')
-  inquiries(@Query() q: InquiryListQuery) { return this.svc.listInquiries(q); }
-  @Patch('inquiries/:id') @HttpCode(204) @RequirePlatform('inquiries:write')
-  async inquiryStatus(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: InquiryStatusDto, @ReqMeta() m: RequestMeta) { await this.svc.setInquiryStatus(u, id, dto.status, m); }
+  // Contact enquiries moved to the sales module (admin/inquiries).
 }

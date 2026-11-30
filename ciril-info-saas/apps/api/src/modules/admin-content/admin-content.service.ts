@@ -10,7 +10,7 @@ import type { AuthUser, RequestMeta } from '../auth/auth.types.js';
 import { LEGAL_SLUGS, LEGAL_TITLES, legalDocumentSchema, legalKey, readLegalDocument, type LegalSlug } from '../settings/legal-documents.js';
 import { SITE_CLAIMS_KEY, readSiteClaims, siteClaimsSchema } from '../settings/site-claims.js';
 import type {
-  FaqDto, FaqListQuery, FaqPatchDto, InquiryListQuery, PlanDto, PlanPatchDto, PriceDto, ProductDto, ProductPatchDto, ProjectDto,
+  FaqDto, FaqListQuery, FaqPatchDto, PlanDto, PlanPatchDto, PriceDto, ProductDto, ProductPatchDto, ProjectDto,
   ProjectPatchDto, TestimonialDto, TestimonialPatchDto,
 } from './admin-content.dto.js';
 import type { ListQueryDto } from '../../common/http/pagination.js';
@@ -419,29 +419,5 @@ export class AdminContentService {
     });
     await this.log(user, meta, 'settings.legal.update', 'setting', legalKey(slug), { status: value.status });
     return { slug, ...value, exists: true };
-  }
-
-  // -------------------------------------------------------------- inquiries
-  async listInquiries(q: InquiryListQuery) {
-    const where: Prisma.ContactInquiryWhereInput = {
-      ...(q.status ? { status: q.status } : {}),
-      ...(q.search
-        ? { OR: [{ name: { contains: q.search, mode: 'insensitive' } }, { email: { contains: q.search, mode: 'insensitive' } }, { message: { contains: q.search, mode: 'insensitive' } }] }
-        : {}),
-    };
-    const [rows, total, counts] = await Promise.all([
-      this.db.contactInquiry.findMany({ where, orderBy: { createdAt: 'desc' }, ...skipTake(q) }),
-      this.db.contactInquiry.count({ where }),
-      this.db.contactInquiry.groupBy({ by: ['status'], _count: true }),
-    ]);
-    return {
-      ...page(rows.map(({ ipAddress: _ip, ...r }) => r), total, q),
-      counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
-    };
-  }
-
-  async setInquiryStatus(user: AuthUser, id: string, status: InquiryListQuery['status'] & string, meta: RequestMeta) {
-    await this.run(() => this.db.contactInquiry.update({ where: { id }, data: { status } }), 'Enquiry');
-    await this.log(user, meta, 'inquiry.status', 'inquiry', id, { status });
   }
 }

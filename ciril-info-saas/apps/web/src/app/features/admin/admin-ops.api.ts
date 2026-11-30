@@ -6,7 +6,8 @@ import type { Paged } from './admin-content.api';
 
 export interface DashboardSummary {
   customers: { total: number; active: number; suspended: number; newLast30Days: number } | null;
-  enquiries: { new: number; last7Days: number } | null;
+  enquiries: { new: number; last7Days: number; followUpsDue: number; myFollowUpsDue: number } | null;
+  quotes: { awaitingAnswer: number; awaitingPayment: number } | null;
   content: { products: number; plans: number; draftPlans: number; projects: number; testimonials: number; faqs: number } | null;
   staff: { active: number } | null;
   tickets: { open: number; unassigned: number } | null;

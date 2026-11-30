@@ -135,7 +135,9 @@ export class BillingLifecycleService {
         : sub.items.map((i) => ({ description: `${i.description} (renewal)`, unitPaise: toPaise(i.renewalPrice), quantity: i.quantity, discountPaise: 0 }));
       // A recurring coupon still covering renewals takes money off the plan line, if it applies to the plan being renewed.
       const c = sub.coupon;
-      const covered = c && (sub.couponPeriodsLeft === null || sub.couponPeriodsLeft > 0) && !couponFits(c, { planId: change?.planId ?? sub.items[0]!.planId, currency: sub.currency });
+      // Only catalogue plans carry coupons; a quote's custom lines (no plan) never do.
+      const couponPlanId = change?.planId ?? sub.items[0]!.planId;
+      const covered = c && couponPlanId && (sub.couponPeriodsLeft === null || sub.couponPeriodsLeft > 0) && !couponFits(c, { planId: couponPlanId, currency: sub.currency });
       if (covered) lines[0]!.discountPaise = couponDiscountPaise(c.discountType, c.discountValue, lines[0]!.unitPaise * lines[0]!.quantity);
       const totals = computeTotals(lines, tax ? Number(tax.rate.toString()) : 0);
       const coupon = covered && c ? { code: c.code, discount: totals.discountTotal } : null;

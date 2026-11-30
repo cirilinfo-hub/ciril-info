@@ -1,11 +1,13 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { BillingLifecycleService } from '../modules/billing/billing-lifecycle.service.js';
 import { RegistrarAutomationService } from '../modules/domains/registrar-automation.service.js';
+import { AdminQuotesService } from '../modules/sales/admin-quotes.service.js';
+import { FollowUpRemindersService } from '../modules/sales/follow-up-reminders.service.js';
 
 const FIRST_RUN_MS = 15_000;
 const EVERY_MS = 10 * 60_000;
 
-/** Runs the billing lifecycle, and the check for domain transfers that have arrived, on a schedule. Overlapping runs are skipped; the service itself is safe across workers. */
+/** Runs the billing lifecycle, the check for domain transfers that have arrived, quote expiry and enquiry follow-up reminders, on a schedule. Overlapping runs are skipped; the service itself is safe across workers. */
 @Injectable()
 export class BillingLifecycleRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly log = new Logger('BillingLifecycle');
@@ -16,6 +18,8 @@ export class BillingLifecycleRunner implements OnApplicationBootstrap, OnApplica
   constructor(
     private readonly lifecycle: BillingLifecycleService,
     private readonly registrar: RegistrarAutomationService,
+    private readonly quotes: AdminQuotesService,
+    private readonly followUps: FollowUpRemindersService,
   ) {}
 
   onApplicationBootstrap() {
@@ -41,6 +45,19 @@ export class BillingLifecycleRunner implements OnApplicationBootstrap, OnApplica
       if (arrived) this.log.log(`${arrived} domain transfer(s) arrived`);
     } catch (e) {
       this.log.error(`transfer check failed: ${(e as Error).message}`);
+    }
+    // Each step is independent: one failing never stops the others.
+    try {
+      const expired = await this.quotes.expire();
+      if (expired) this.log.log(`${expired} quote(s) expired`);
+    } catch (e) {
+      this.log.error(`quote expiry failed: ${(e as Error).message}`);
+    }
+    try {
+      const reminded = await this.followUps.run();
+      if (reminded) this.log.log(`${reminded} enquiry follow-up reminder(s) sent`);
+    } catch (e) {
+      this.log.error(`follow-up reminders failed: ${(e as Error).message}`);
     } finally {
       this.running = false;
     }
