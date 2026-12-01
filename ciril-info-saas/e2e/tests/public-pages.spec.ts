@@ -143,7 +143,7 @@ test.describe('Pricing and hosting come from the published catalogue', () => {
   test('"Choose Plan" starts real sign-up in the customer portal with the plan attached', async ({ page }) => {
     await page.goto('/hosting/pw-hosting');
     const href = await page.getByRole('article', { name: 'PW Pro plan' }).getByRole('link', { name: /Choose Plan/ }).getAttribute('href');
-    expect(href).toMatch(/\/portal\/register\?plan=pw-hosting%2Fpw-pro&cycle=yearly$/);
+    expect(href).toMatch(/\/portal\/register\?plan=pw-hosting%2Fpw-pro&cycle=yearly&country=(IN|US|CA|AU)$/);
   });
 
   test('hosting page lists the hosting plans; published testimonial and FAQ render', async ({ page }) => {
