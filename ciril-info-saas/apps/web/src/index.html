@@ -15,5 +15,12 @@
 <body>
   <app-root></app-root>
   <noscript>Ciril Info needs JavaScript enabled to run the customer and admin portals.</noscript>
+<script type="module" src="https://ai-agent.cirilinfo.com/widget/ai-assistant.js"></script>
+<ai-assistant app-id="cirilinfo-site" gateway-url="https://ai-agent.cirilinfo.com"></ai-assistant>
+<script type="module">
+  const assistant = document.querySelector('ai-assistant');
+  assistant.setAuthToken(() => myAuth.getAccessToken());
+  assistant.setContext({ route: location.pathname, title: document.title });
+</script>
 </body>
 </html>
