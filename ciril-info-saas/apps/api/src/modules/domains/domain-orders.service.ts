@@ -114,7 +114,19 @@ export class DomainOrdersService {
   }
 
   /** The price including tax, before anything is created. Nothing here is specific to the organisation. */
-  async quote(_ctx: TenantContext, domain: string, years: number) {
+  /**
+   * Domain prices are one rupee price list (synced from the registrar), so for now domains are sold to customers billed
+   * in INR only. Others are told plainly rather than shown a rupee price; staff can register a name for them by hand.
+   */
+  private async rupeesOnly(ctx: TenantContext) {
+    const account = await this.db.run(ctx, (tx) => tx.customerAccount.findUnique({ where: { tenantId: ctx.tenantId }, select: { currency: true } }));
+    if (account && account.currency !== 'INR') {
+      throw new ConflictException({ code: 'DOMAINS_INR_ONLY', message: `Domains can't be bought online in ${account.currency} yet. Open a support ticket with the name you want and we will register it for you.` });
+    }
+  }
+
+  async quote(ctx: TenantContext, domain: string, years: number) {
+    await this.rupeesOnly(ctx);
     const p = await this.price(domain, years);
     return {
       domain: p.name, years: p.years, currency: 'INR', registerPrice: p.registerPrice, renewPrice: p.renewPrice, taxName: p.tax?.name ?? null,
@@ -123,6 +135,7 @@ export class DomainOrdersService {
   }
 
   async order(ctx: TenantContext, domain: string, years: number, meta: RequestMeta) {
+    await this.rupeesOnly(ctx);
     // Everything that waits on something else (the price list, the registrar, the seller profile) happens first, so the
     // database transaction below is short.
     const seller = await readSeller(this.platform);
@@ -182,6 +195,7 @@ export class DomainOrdersService {
    * registrar and mark it done. Like ordering, nothing waits on a database transaction while it looks things up.
    */
   async renew(ctx: TenantContext, id: string, years: number, meta: RequestMeta) {
+    await this.rupeesOnly(ctx);
     const seller = await readSeller(this.platform);
     const { found, now, tax, totals } = await this.priceRenewal(ctx, id, years);
     try {
@@ -230,6 +244,7 @@ export class DomainOrdersService {
 
   /** The renewal price including tax, before anything is created. */
   async renewalQuote(ctx: TenantContext, id: string, years: number) {
+    await this.rupeesOnly(ctx);
     const { found, row, totals, tax, newExpiry } = await this.priceRenewal(ctx, id, years);
     return {
       domain: found.name, years, currency: 'INR', renewPrice: Number(row.renewPrice), taxName: tax?.name ?? null,
@@ -301,7 +316,8 @@ export class DomainOrdersService {
     return { name, tld: row.tld, tax, totals, transferPrice: Number(row.transferPrice) };
   }
 
-  async transferQuote(_ctx: TenantContext, domain: string) {
+  async transferQuote(ctx: TenantContext, domain: string) {
+    await this.rupeesOnly(ctx);
     const p = await this.priceTransfer(domain);
     return { domain: p.name, currency: 'INR', transferPrice: p.transferPrice, taxName: p.tax?.name ?? null, subtotal: p.totals.subtotal, taxTotal: p.totals.taxTotal, total: p.totals.total };
   }
@@ -311,6 +327,7 @@ export class DomainOrdersService {
    * authorisation code. The code is kept encrypted, shown only to staff who act on it, and deleted when the transfer ends.
    */
   async orderTransfer(ctx: TenantContext, domain: string, authCode: string, meta: RequestMeta) {
+    await this.rupeesOnly(ctx);
     const code = cleanAuthCode(authCode);
     if (!code) throw new BadRequestException({ code: 'INVALID_AUTH_CODE', message: 'Enter the authorisation (EPP) code from your current registrar. It is one word with no spaces.' });
     const seller = await readSeller(this.platform);

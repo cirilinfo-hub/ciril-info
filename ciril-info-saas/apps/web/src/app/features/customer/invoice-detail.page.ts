@@ -7,6 +7,7 @@ import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { BillingApi, INVOICE_BADGE, type InvoiceDetail, type PayResult, money } from './billing.api';
 import { openRazorpayCheckout } from './razorpay-checkout';
+import { countryOf } from '../../core/markets/markets';
 
 @Component({
   selector: 'ci-invoice-detail',
@@ -41,6 +42,7 @@ import { openRazorpayCheckout } from './razorpay-checkout';
     ci-invoice-detail .bank dt { color: var(--color-text-secondary); }
     ci-invoice-detail .bank dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     .sac { color: var(--color-text-secondary); }
+    .export { font-size: 13px; line-height: 20px; color: var(--color-text-secondary); margin: 0 0 var(--space-3); }
     .pays { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: 14px; }
   `,
   template: `
@@ -77,11 +79,19 @@ import { openRazorpayCheckout } from './razorpay-checkout';
               <strong>Billed to</strong><br />
               @if (b.name) { {{ b.name }}<br /> }
               @if (b.address; as a) { {{ a.line1 }}@if (a.line2) { , {{ a.line2 }} }, {{ a.city }}, {{ a.state }} {{ a.postalCode }}@if (a.stateCode) { (GST state {{ a.stateCode }}) }<br /> }
+              @if (b.country && b.country !== 'IN') { {{ countryName(b.country) }}<br /> }
               @if (b.gstin) { GSTIN {{ b.gstin }}<br /> }
+              @if (b.taxId) { {{ taxIdLabel(b.country) }} {{ b.taxId }}<br /> }
               {{ b.email }}
             </address>
           }
         </div>
+        @if (i.billingSnapshot?.tax?.export) {
+          <p class="export" data-testid="export-note">
+            Export of services: no Indian GST is charged.@if (i.billingSnapshot?.tax?.lut; as lut) { Supply meant for export under LUT (ARN {{ lut }}) without payment of IGST. }
+            @if (i.billingSnapshot?.tax?.rate) { {{ i.billingSnapshot?.tax?.name }} at {{ +(i.billingSnapshot?.tax?.rate ?? 0) }}% is charged for {{ countryName(i.billingSnapshot?.tax?.country) }}. }
+          </p>
+        }
         <table>
           <thead><tr><th scope="col">Item</th><th scope="col" class="r">Tax</th><th scope="col" class="r">Amount</th></tr></thead>
           <tbody>
@@ -170,6 +180,8 @@ import { openRazorpayCheckout } from './razorpay-checkout';
 })
 export class InvoiceDetailPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly countryName = (c?: string | null) => countryOf(c).name;
+  protected readonly taxIdLabel = (c?: string | null) => countryOf(c).taxIdLabel;
   private readonly api = inject(BillingApi);
   private readonly route = inject(ActivatedRoute);
   protected readonly inv = signal<InvoiceDetail | null>(null);

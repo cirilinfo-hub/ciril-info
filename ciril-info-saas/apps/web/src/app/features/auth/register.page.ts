@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
+import { COUNTRIES, type CountryCode, countryOf, guessCountry } from '../../core/markets/markets';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { applyServerErrors, clearServerErrors } from '../../design-system/forms/server-errors';
 import { Icon } from '../../design-system/icon/icon';
@@ -45,6 +46,11 @@ export const PENDING_PLAN_KEY = 'ci.pending-plan';
           </div>
           <ci-field label="Business name" for="organisationName" [control]="form.controls.organisationName" hint="Your company or brand. You can change it later.">
             <input id="organisationName" class="cf-input" autocomplete="organization" formControlName="organisationName" [attr.aria-describedby]="describedBy('organisationName', form.controls.organisationName, true)" />
+          </ci-field>
+          <ci-field label="Country" for="country" [control]="form.controls.country" [hint]="'You will be billed in ' + currencyOf(form.controls.country.value) + '. Where your business is based.'">
+            <select id="country" class="cf-input" autocomplete="country" formControlName="country" [attr.aria-describedby]="describedBy('country', form.controls.country, true)">
+              @for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }}</option> }
+            </select>
           </ci-field>
           <ci-field label="Email address" for="email" [control]="form.controls.email" hint="We’ll send a verification link here.">
             <input id="email" class="cf-input" type="email" autocomplete="email" formControlName="email" [attr.aria-describedby]="describedBy('email', form.controls.email, true)" />
@@ -92,11 +98,19 @@ export class RegisterPage {
     firstName: ['', [Validators.required, Validators.maxLength(80)]],
     lastName: ['', [Validators.required, Validators.maxLength(80)]],
     organisationName: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(160)]],
+    // From the website's price currency when they came from it, otherwise a guess from the browser.
+    country: [this.initialCountry(), [Validators.required]],
     email: ['', [Validators.required, Validators.email]],
     phone: ['', [Validators.pattern(/^\+?[0-9 ()-]{6,24}$/)]],
     password: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(128)]],
     acceptTerms: [false, [Validators.requiredTrue]],
   });
+  protected readonly countries = COUNTRIES;
+  protected readonly currencyOf = (c: string) => countryOf(c).currency;
+  private initialCountry(): CountryCode {
+    const q = inject(ActivatedRoute).snapshot.queryParamMap.get('country');
+    return COUNTRIES.some((c) => c.code === q) ? (q as CountryCode) : guessCountry();
+  }
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly done = signal(false);

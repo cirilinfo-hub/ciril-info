@@ -11,7 +11,7 @@ export interface Organisation {
   createdAt: string;
   role: string;
   permissions: string[];
-  customerAccount: { accountNo: string; companyName: string | null; billingEmail: string; phone: string | null; gstin: string | null; currency: string } | null;
+  customerAccount: { accountNo: string; companyName: string | null; billingEmail: string; phone: string | null; gstin: string | null; taxId: string | null; country: string; currency: string } | null;
   _count: { memberships: number };
 }
 
@@ -63,7 +63,7 @@ export class OrganisationApi {
   get() {
     return firstValueFrom(this.http.get<Organisation>(this.base));
   }
-  update(body: Partial<{ name: string; companyName: string | null; billingEmail: string; phone: string | null; gstin: string | null }>) {
+  update(body: Partial<{ name: string; companyName: string | null; billingEmail: string; phone: string | null; gstin: string | null; taxId: string | null; country: string }>) {
     return firstValueFrom(this.http.patch<Organisation>(this.base, body));
   }
   members() {

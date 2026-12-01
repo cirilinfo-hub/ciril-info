@@ -8,6 +8,7 @@ import { Field, describedBy } from '../../../design-system/forms/field';
 import { Icon } from '../../../design-system/icon/icon';
 import { PageHead } from '../../../shared/components/page-head';
 import { type TenantDetail, type TenantRow, type TenantStatus, AdminOpsApi } from '../admin-ops.api';
+import { COUNTRIES } from '../../../core/markets/markets';
 import { AdminPage } from '../shared/admin-page';
 
 const FILTERS: { key: TenantStatus | ''; label: string }[] = [
@@ -137,6 +138,9 @@ const LABEL: Record<TenantStatus, string> = { ACTIVE: 'Active', SUSPENDED: 'Susp
           <ci-field label="Organisation name" for="n-name" [control]="createForm.controls.name" [required]="true">
             <input id="n-name" class="cf-input" formControlName="name" [attr.aria-describedby]="describedBy('n-name', createForm.controls.name)" />
           </ci-field>
+          <ci-field label="Country" for="n-country" [required]="true" hint="Sets the currency they are billed in. It can change only until their first invoice.">
+            <select id="n-country" class="cf-input" formControlName="country">@for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }} ({{ c.currency }})</option> }</select>
+          </ci-field>
           <ci-field label="Owner’s first name" for="n-first" [control]="createForm.controls.firstName" [required]="true" errorLabel="a first name">
             <input id="n-first" class="cf-input" formControlName="firstName" autocomplete="off" [attr.aria-describedby]="describedBy('n-first', createForm.controls.firstName)" />
           </ci-field>
@@ -173,11 +177,13 @@ export class CustomersPage extends AdminPage implements OnInit {
   protected readonly createOpen = signal(false);
   protected readonly suspendOpen = signal(false);
 
+  protected readonly countries = COUNTRIES;
   protected readonly createForm = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(160)]],
     firstName: ['', [Validators.required, Validators.maxLength(80)]],
     lastName: ['', [Validators.required, Validators.maxLength(80)]],
     email: ['', [Validators.required, Validators.email]],
+    country: ['IN'],
   });
   protected readonly suspendForm = this.fb.group({ reason: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(255)]] });
 
@@ -258,7 +264,7 @@ export class CustomersPage extends AdminPage implements OnInit {
 
   protected openCreate() {
     this.error.set(null);
-    this.createForm.reset({ name: '', firstName: '', lastName: '', email: '' });
+    this.createForm.reset({ name: '', firstName: '', lastName: '', email: '', country: 'IN' });
     this.createOpen.set(true);
   }
 
@@ -267,7 +273,7 @@ export class CustomersPage extends AdminPage implements OnInit {
     if (this.createForm.invalid) return;
     const v = this.createForm.getRawValue();
     const ok = await this.run(async () => {
-      await this.api.createTenant({ name: v.name, owner: { email: v.email, firstName: v.firstName, lastName: v.lastName } });
+      await this.api.createTenant({ name: v.name, country: v.country, owner: { email: v.email, firstName: v.firstName, lastName: v.lastName } });
     });
     if (ok) {
       this.createOpen.set(false);

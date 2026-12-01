@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { SiteCurrency } from '../../../core/markets/markets';
 import { RUNTIME_CONFIG } from '../../../core/config/runtime-config';
 import { Icon } from '../../../design-system/icon/icon';
 import { CYCLE_LABEL, compareRows, cyclesOf, priceView } from './plan-pricing';
@@ -175,12 +176,15 @@ export class PlansExplorer {
     return CYCLE_LABEL[c];
   }
 
+  private readonly siteCurrency = inject(SiteCurrency);
+
   protected view(plan: CatalogPlan) {
     return priceView(plan, this.cycle());
   }
 
   protected signup(product: CatalogProduct, plan: CatalogPlan): string {
-    const q = new URLSearchParams({ plan: `${product.slug}/${plan.slug}`, cycle: this.cycle().toLowerCase() });
+    // The country goes with the currency the visitor was looking at, so they sign up to be billed in it.
+    const q = new URLSearchParams({ plan: `${product.slug}/${plan.slug}`, cycle: this.cycle().toLowerCase(), country: this.siteCurrency.country() });
     return `${RUNTIME_CONFIG.customerPortalUrl}/register?${q.toString()}`;
   }
 }

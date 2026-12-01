@@ -1,6 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { type Observable, catchError, map, of, shareReplay } from 'rxjs';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { type Observable, catchError, combineLatest, map, of, shareReplay } from 'rxjs';
+import { SiteCurrency } from '../../../core/markets/markets';
 import { RUNTIME_CONFIG } from '../../../core/config/runtime-config';
 
 export interface SiteClaims {
@@ -202,8 +204,19 @@ export class PublicApi {
     return this.get<SiteInfo | null>('site', null);
   }
 
+  private readonly currency$ = toObservable(inject(SiteCurrency).currency);
+
+  /**
+   * The published catalogue in the visitor's currency: each plan keeps only its prices in that currency, and a plan
+   * not sold in it is left out. Changing the currency (the switcher in the header) updates every page showing prices.
+   */
   catalog(): Observable<CatalogProduct[]> {
-    return this.get<{ data: CatalogProduct[] }>('catalog', { data: [] }).pipe(map((r) => r.data));
+    const all = this.get<{ data: CatalogProduct[] }>('catalog', { data: [] }).pipe(map((r) => r.data));
+    return combineLatest([all, this.currency$]).pipe(
+      map(([products, currency]) =>
+        products.map((p) => ({ ...p, plans: p.plans.map((pl) => ({ ...pl, prices: pl.prices.filter((x) => x.currency === currency) })).filter((pl) => pl.prices.length > 0) })),
+      ),
+    );
   }
 
   testimonials(placement?: string): Observable<PublicTestimonial[]> {

@@ -7,6 +7,7 @@ import { applyServerErrors, clearServerErrors } from '../../design-system/forms/
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { AddressesCard } from './addresses-card';
+import { COUNTRIES, countryOf } from '../../core/markets/markets';
 import { OrganisationApi } from './organisation.api';
 
 const GSTIN = /^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]$/;
@@ -44,9 +45,20 @@ const GSTIN = /^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]$/;
               <input id="phone" class="cf-input" type="tel" autocomplete="tel" formControlName="phone" [attr.aria-describedby]="describedBy('phone', form.controls.phone)" />
             </ci-field>
           </div>
-          <ci-field label="GSTIN" for="gstin" [control]="form.controls.gstin" [optional]="true" hint="15 characters, e.g. 29ABCDE1234F1Z5. Added to tax invoices.">
-            <input id="gstin" class="cf-input" style="text-transform:uppercase" maxlength="15" formControlName="gstin" [attr.aria-describedby]="describedBy('gstin', form.controls.gstin, true)" />
+          <ci-field label="Country" for="country" [control]="form.controls.country" [hint]="'Billed in ' + info().currency + '. It can change only until your first invoice or quote; addresses in the old country are removed.'">
+            <select id="country" class="cf-input" formControlName="country" [attr.aria-describedby]="describedBy('country', form.controls.country, true)">
+              @for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }} ({{ c.currency }})</option> }
+            </select>
           </ci-field>
+          @if (form.controls.country.value === 'IN') {
+            <ci-field label="GSTIN" for="gstin" [control]="form.controls.gstin" [optional]="true" hint="15 characters, e.g. 29ABCDE1234F1Z5. Added to tax invoices.">
+              <input id="gstin" class="cf-input" style="text-transform:uppercase" maxlength="15" formControlName="gstin" [attr.aria-describedby]="describedBy('gstin', form.controls.gstin, true)" />
+            </ci-field>
+          } @else {
+            <ci-field [label]="info().taxIdLabel" for="taxId" [control]="form.controls.taxId" [optional]="true" [hint]="info().taxIdHint + ' Added to your invoices.'">
+              <input id="taxId" class="cf-input" style="text-transform:uppercase" maxlength="32" formControlName="taxId" [attr.aria-describedby]="describedBy('taxId', form.controls.taxId, true)" />
+            </ci-field>
+          }
           @if (canEdit) {
             <div class="actions">
               <button class="cf-btn cf-btn-primary" type="submit" [disabled]="busy() || form.pristine">{{ busy() ? 'Saving…' : 'Save Changes' }}</button>
@@ -59,7 +71,7 @@ const GSTIN = /^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]$/;
         <span class="ci-skeleton" style="height:320px"></span>
       }
     </section>
-    <ci-addresses-card />
+    <ci-addresses-card [country]="savedCountry()" />
   `,
 })
 export class OrganisationSettingsPage implements OnInit {
@@ -72,7 +84,13 @@ export class OrganisationSettingsPage implements OnInit {
     billingEmail: ['', [Validators.required, Validators.email]],
     phone: ['', [Validators.pattern(/^\+?[0-9 ()-]{6,24}$/)]],
     gstin: ['', [Validators.pattern(GSTIN)]],
+    country: ['IN'],
+    taxId: ['', [Validators.maxLength(32)]],
   });
+  protected readonly countries = COUNTRIES;
+  /** The country on record (the address card follows it once saved). */
+  protected readonly savedCountry = signal('IN');
+  protected readonly info = () => countryOf(this.form.controls.country.value);
   protected readonly loaded = signal(false);
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
@@ -87,7 +105,10 @@ export class OrganisationSettingsPage implements OnInit {
         billingEmail: o.customerAccount?.billingEmail ?? '',
         phone: o.customerAccount?.phone ?? '',
         gstin: o.customerAccount?.gstin ?? '',
+        country: o.customerAccount?.country ?? 'IN',
+        taxId: o.customerAccount?.taxId ?? '',
       });
+      this.savedCountry.set(o.customerAccount?.country ?? 'IN');
       if (!this.canEdit) this.form.disable();
       this.loaded.set(true);
     } catch (e) {
@@ -107,7 +128,12 @@ export class OrganisationSettingsPage implements OnInit {
     this.error.set(null);
     const v = this.form.getRawValue();
     try {
-      await this.api.update({ name: v.name, companyName: v.companyName || null, billingEmail: v.billingEmail, phone: v.phone || null, gstin: v.gstin || null });
+      const moved = v.country !== this.savedCountry();
+      await this.api.update({
+        name: v.name, companyName: v.companyName || null, billingEmail: v.billingEmail, phone: v.phone || null, ...(moved ? { country: v.country } : {}),
+        ...(v.country === 'IN' ? { gstin: v.gstin || null } : { taxId: v.taxId || null }),
+      });
+      this.savedCountry.set(v.country);
       this.form.markAsPristine();
       this.saved.set(true);
     } catch (e) {

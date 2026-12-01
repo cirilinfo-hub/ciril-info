@@ -92,9 +92,9 @@ export class PublicService {
           description: pr.description,
           plans: pr.plans
             .map((pl) => {
-              // Newest effective price per billing cycle.
+              // Newest effective price per billing cycle and currency (INR, USD, CAD, AUD). The site shows the visitor's currency.
               const byCycle = new Map<string, (typeof pl.pricingVersions)[number]>();
-              for (const v of pl.pricingVersions) if (!byCycle.has(v.billingCycle)) byCycle.set(v.billingCycle, v);
+              for (const v of pl.pricingVersions) if (!byCycle.has(`${v.billingCycle}:${v.currency}`)) byCycle.set(`${v.billingCycle}:${v.currency}`, v);
               return {
                 slug: pl.slug,
                 name: pl.name,

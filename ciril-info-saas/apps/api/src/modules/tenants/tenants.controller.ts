@@ -5,7 +5,6 @@ import { ListQueryDto } from '../../common/http/pagination.js';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { CurrentTenant, CurrentUser, Public, ReqMeta, RequirePlatform, RequirePortal, RequireTenant } from '../auth/decorators.js';
 import { AdminTenantsService } from './admin-tenants.service.js';
-import { GST_STATES } from '../../common/india/gst-states.js';
 import { AddressesService } from './addresses.service.js';
 import { AddressDto, AddressPatchDto } from './addresses.dto.js';
 import { OrganisationService } from './organisation.service.js';
@@ -98,10 +97,11 @@ export class OrganisationController {
 export class AddressesController {
   constructor(private readonly svc: AddressesService) {}
 
+  /** The states or provinces of the organisation's country (GST state codes in India). */
   @Get('states')
   @RequireTenant('account:read')
-  states() {
-    return GST_STATES;
+  states(@CurrentTenant() ctx: TenantContext) {
+    return this.svc.regions(ctx);
   }
 
   @Get()

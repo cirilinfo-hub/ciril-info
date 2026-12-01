@@ -164,7 +164,7 @@ export class InquiriesService {
 
     const r = await this.tenants.create(
       user,
-      { name: dto.organisationName!, owner: { email: dto.owner!.email, firstName: dto.owner!.firstName, lastName: dto.owner!.lastName }, phone: dto.phone ?? null },
+      { name: dto.organisationName!, owner: { email: dto.owner!.email, firstName: dto.owner!.firstName, lastName: dto.owner!.lastName }, phone: dto.phone ?? null, country: dto.country },
       meta,
       async (tx, tenantId) => {
         // Inside the same transaction: a customer is never created without the enquiry knowing, or twice.

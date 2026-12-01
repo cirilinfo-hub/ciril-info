@@ -101,6 +101,8 @@ export interface CompanyProfile {
   invoicePrefix: string;
   address: { line1: string; line2: string; city: string; state: string; stateCode: string; postalCode: string; country: string };
   bank: { accountName: string; bankName: string; accountNumber: string; ifsc: string; upiId: string };
+  /** Letter of Undertaking for exports: ARN and the financial year it covers (YYYY-MM-DD). */
+  lut: { arn: string; validFrom: string; validTo: string };
 }
 export interface SiteClaims {
   uptimePercent: number | null;

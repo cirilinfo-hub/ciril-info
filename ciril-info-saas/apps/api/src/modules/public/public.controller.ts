@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsOptional, IsString, Matches } from 'class-validator';
 import type { RequestMeta } from '../auth/auth.types.js';
 import { Public, ReqMeta } from '../auth/decorators.js';
+import { marketsForClient } from '../../common/geo/markets.js';
 import { CreateInquiryDto } from './public.dto.js';
 import { PublicService } from './public.service.js';
 
@@ -20,6 +21,12 @@ class TopicQuery {
 @Controller('public')
 export class PublicController {
   constructor(private readonly svc: PublicService) {}
+
+  /** The countries we sell in: currency, regions, postal-code and tax-ID labels. Used by sign-up and the currency switcher. */
+  @Get('markets')
+  markets() {
+    return marketsForClient();
+  }
 
   @Get('site')
   site() {

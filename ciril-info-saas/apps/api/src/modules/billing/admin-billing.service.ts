@@ -263,7 +263,7 @@ export class AdminBillingService {
 
       // A GST credit note for this refund: the taxable value and the tax inside it, split the way the invoice was.
       const full = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { number: true, issuedAt: true, total: true, taxTotal: true, billingSnapshot: true } });
-      const snap = (full.billingSnapshot ?? {}) as { seller?: { address?: { stateCode?: string } }; buyer?: { address?: { stateCode?: string | null } | null }; tax?: unknown };
+      const snap = (full.billingSnapshot ?? {}) as { seller?: { address?: { stateCode?: string } }; buyer?: { country?: string | null; address?: { stateCode?: string | null; country?: string | null } | null }; tax?: unknown };
       const priorTax = await tx.creditNote.aggregate({ where: { invoiceId }, _sum: { taxTotal: true } });
       const taxPaise = refundTaxPaise(started.wanted, toPaise(full.total), toPaise(full.taxTotal), toPaise(priorTax._sum.taxTotal ?? 0), fully);
       const issuedAt = new Date();
@@ -274,7 +274,7 @@ export class AdminBillingService {
           snapshot: {
             seller: (snap as { seller?: object }).seller ?? {}, buyer: snap.buyer ?? {}, tax: snap.tax ?? null,
             original: { number: full.number, issuedAt: full.issuedAt?.toISOString() ?? null },
-            gst: { ...gstSplit(taxPaise, snap.seller?.address?.stateCode, snap.buyer?.address?.stateCode) },
+            gst: { ...gstSplit(taxPaise, snap.seller?.address?.stateCode, snap.buyer?.address?.stateCode, snap.buyer?.country ?? snap.buyer?.address?.country) },
           },
         },
         select: { number: true },

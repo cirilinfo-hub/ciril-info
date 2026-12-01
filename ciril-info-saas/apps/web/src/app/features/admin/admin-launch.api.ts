@@ -10,6 +10,8 @@ export interface TaxRate {
   /** Percentage, as the API stores it (a decimal string). */
   rate: string;
   country: string;
+  /** A state or province, for a rate that applies there only; null for the whole country. */
+  region: string | null;
   isDefault: boolean;
   isActive: boolean;
 }
@@ -41,7 +43,11 @@ export class AdminLaunchApi {
   taxRates() {
     return firstValueFrom(this.http.get<{ data: TaxRate[] }>(`${this.api}/admin/tax-rates`));
   }
-  createTaxRate(body: { name: string; code: string; rate: number; isDefault?: boolean }) {
+  /** Countries we sell in, with their states or provinces. */
+  markets() {
+    return firstValueFrom(this.http.get<{ country: string; name: string; regionLabel: string; regions: { code: string; name: string }[] }[]>(`${this.api}/public/markets`));
+  }
+  createTaxRate(body: { name: string; code: string; rate: number; isDefault?: boolean; country?: string; region?: string }) {
     return firstValueFrom(this.http.post<TaxRate>(`${this.api}/admin/tax-rates`, body));
   }
   updateTaxRate(id: string, body: { name?: string; rate?: number; isActive?: boolean; isDefault?: boolean }) {

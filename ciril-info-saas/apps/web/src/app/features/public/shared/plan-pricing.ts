@@ -1,3 +1,4 @@
+import { formatAmount } from '../../../core/markets/markets';
 import type { BillingCycle, CatalogPlan, CatalogPrice } from './public-api';
 
 const MONTHS: Record<BillingCycle, number> = { MONTHLY: 1, QUARTERLY: 3, YEARLY: 12, BIENNIAL: 24, TRIENNIAL: 36, ONE_TIME: 1 };
@@ -20,14 +21,9 @@ const BILLED: Record<BillingCycle, string> = {
   ONE_TIME: 'one-time payment',
 };
 
+/** An amount in its currency's own style, without ".00" on whole amounts: ₹720, $24, A$40. */
 export function formatMoney(amount: number, currency = 'INR'): string {
-  const whole = Math.abs(amount - Math.round(amount)) < 0.005;
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  }).format(amount);
+  return formatAmount(amount, currency, { trimWhole: true });
 }
 
 export interface PlanPriceView {

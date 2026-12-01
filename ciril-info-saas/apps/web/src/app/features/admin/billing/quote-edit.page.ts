@@ -72,7 +72,7 @@ const paise = (v: string) => Math.round(Number(v) * 100);
               <input id="qt-cust" class="cf-input" type="search" placeholder="Search by name, account number or email" [value]="custSearch()" (input)="findCustomers($any($event.target).value)" />
               <ul class="opts" role="list">
                 @for (c of options(); track c.id) {
-                  <li><button type="button" (click)="customer.set(c)">{{ c.name }}@if (c.customerAccount) { <small>{{ c.customerAccount.accountNo }} · {{ c.customerAccount.billingEmail }}</small> }</button></li>
+                  <li><button type="button" (click)="pick(c)">{{ c.name }}@if (c.customerAccount) { <small>{{ c.customerAccount.accountNo }} · {{ c.customerAccount.billingEmail }}</small> }</button></li>
                 } @empty { <li style="padding:var(--space-3)"><small>No customers found. Create one under Customers, or from the enquiry.</small></li> }
               </ul>
             }
@@ -85,7 +85,7 @@ const paise = (v: string) => Math.round(Number(v) * 100);
 
         <div>
           <table>
-            <thead><tr><th scope="col">Description</th><th scope="col" class="sac">SAC code</th><th scope="col" class="num">Qty</th><th scope="col" class="price">Price (₹, before GST)</th><th scope="col">Recurring</th><th scope="col" class="r">Amount</th><th scope="col"><span class="cx-sr">Remove</span></th></tr></thead>
+            <thead><tr><th scope="col">Description</th><th scope="col" class="sac">SAC code</th><th scope="col" class="num">Qty</th><th scope="col" class="price">Price ({{ currency() }}, before tax)</th><th scope="col">Recurring</th><th scope="col" class="r">Amount</th><th scope="col"><span class="cx-sr">Remove</span></th></tr></thead>
             <tbody>
               @for (l of lines(); track $index; let i = $index) {
                 <tr>
@@ -120,9 +120,9 @@ const paise = (v: string) => Math.round(Number(v) * 100);
 
         <div class="totals" aria-live="polite">
           <div><span>Subtotal</span><span>{{ fmt(preview().sub / 100) }}</span></div>
-          <div><span>GST ({{ taxPercent() }}%)</span><span>{{ fmt(preview().tax / 100) }}</span></div>
+          <div><span>{{ exportSale() && !taxPercent() ? 'Tax (export: no Indian GST)' : taxLabel() + ' (' + taxPercent() + '%)' }}</span><span>{{ fmt(preview().tax / 100) }}</span></div>
           <div class="big"><span>First invoice</span><span>{{ fmt(preview().total / 100) }}</span></div>
-          @if (preview().recurring > 0) { <div><span>Then {{ every(cycle()) || 'each period' }}</span><span>{{ fmt(preview().recurring / 100) }} + GST</span></div> }
+          @if (preview().recurring > 0) { <div><span>Then {{ every(cycle()) || 'each period' }}</span><span>{{ fmt(preview().recurring / 100) }}{{ taxPercent() ? ' + ' + taxLabel() : '' }}</span></div> }
         </div>
 
         <div class="actions">
@@ -192,7 +192,11 @@ export class AdminQuoteEditPage extends AdminPage implements OnInit {
   protected readonly cycles = CYCLES;
   protected readonly every = every;
   protected readonly today = istToday();
-  protected readonly fmt = (v: string | number) => money(v);
+  /** Everything on a quote is in the customer's own currency. */
+  protected readonly currency = signal('INR');
+  protected readonly taxLabel = signal('GST');
+  protected readonly exportSale = signal(false);
+  protected readonly fmt = (v: string | number) => money(v, this.currency());
   protected readonly name = staffName;
   protected readonly canWrite = computed(() => this.auth.can('billing:write'));
 
@@ -250,9 +254,8 @@ export class AdminQuoteEditPage extends AdminPage implements OnInit {
         }
         if (!this.customer()) this.options.set(await this.api.customers(''));
       }
-      // The default GST rate, for the preview. Finance can read it; others see the server's figures after saving.
-      const rates = await this.api.taxPreview().catch(() => null);
-      if (rates !== null) this.taxPercent.set(rates);
+      const tenantId = this.quote()?.tenant.id ?? this.customer()?.id;
+      if (tenantId) await this.loadTax(tenantId);
       else if (this.quote()) this.taxPercent.set(Number(this.quote()!.totals.first.lines[0]?.taxRate ?? 0));
     } catch (e) {
       this.error.set(toApiError(e).message);
@@ -261,7 +264,23 @@ export class AdminQuoteEditPage extends AdminPage implements OnInit {
     }
   }
 
+  /** The chosen customer's currency and tax, for the preview. */
+  private async loadTax(tenantId: string) {
+    const t = await this.api.taxPreview(tenantId).catch(() => null);
+    if (!t) return;
+    this.taxPercent.set(t.percent);
+    this.currency.set(t.currency);
+    this.taxLabel.set(t.name ?? 'Tax');
+    this.exportSale.set(t.exportSale);
+  }
+
+  protected pick(c: CustomerOption) {
+    this.customer.set(c);
+    void this.loadTax(c.id);
+  }
+
   private fill(q: QuoteDetail) {
+    this.currency.set(q.currency);
     this.quote.set(q);
     this.title.set(q.title);
     this.notes.set(q.notes ?? '');
