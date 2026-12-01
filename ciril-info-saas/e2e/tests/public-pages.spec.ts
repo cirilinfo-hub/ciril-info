@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { uniqueEmail } from './support/helpers';
+import { API, uniqueEmail } from './support/helpers';
 
 /**
  * The public website against the real API and database. Website content (plans, projects,
@@ -144,6 +144,26 @@ test.describe('Pricing and hosting come from the published catalogue', () => {
     await page.goto('/hosting/pw-hosting');
     const href = await page.getByRole('article', { name: 'PW Pro plan' }).getByRole('link', { name: /Choose Plan/ }).getAttribute('href');
     expect(href).toMatch(/\/portal\/register\?plan=pw-hosting%2Fpw-pro&cycle=yearly&country=(IN|US|CA|AU)$/);
+  });
+
+  test.describe('a visitor from the US', () => {
+    test.use({ timezoneId: 'America/New_York', locale: 'en-US' });
+
+    test('sees plans in dollars when we price in dollars, otherwise in rupees, never an empty page', async ({ page }) => {
+      await page.goto('/hosting/pw-hosting');
+      const res = await page.request.get(`${API}/api/v1/public/catalog`);
+      const products = (await res.json()).data as { plans: { prices: { currency: string }[] }[] }[];
+      const dollars = products.some((p) => p.plans.some((pl) => pl.prices.some((x) => x.currency === 'USD')));
+      if (dollars) {
+        await expect(page.locator('#site-cur')).toHaveValue('USD');
+      } else {
+        // Nothing is priced in dollars yet: rupee prices, and no switcher to an empty currency.
+        await expect(page.getByRole('article', { name: 'PW Starter plan' }).locator('.hx-plan-amount strong')).toHaveText('₹80');
+        await expect(page.getByRole('combobox', { name: 'Show prices in' }).or(page.locator('#site-cur')).locator('option[value="USD"]')).toHaveCount(0);
+        const href = await page.getByRole('article', { name: 'PW Pro plan' }).getByRole('link', { name: /Choose Plan/ }).getAttribute('href');
+        expect(href).toContain('country=IN');
+      }
+    });
   });
 
   test('hosting page lists the hosting plans; published testimonial and FAQ render', async ({ page }) => {

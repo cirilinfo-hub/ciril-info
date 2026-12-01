@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 
 /**
  * The countries we sell in and their currencies (mirrors the API's markets). A customer's country decides the
@@ -71,10 +71,29 @@ export function guessCountry(timeZone = Intl.DateTimeFormat().resolvedOptions().
 
 const KEY = 'ci.siteCurrency';
 
-/** The currency the public website shows prices in. Remembered on this device once the visitor picks one. */
+/**
+ * The currency the public website shows prices in. Remembered on this device once the visitor picks one. Only
+ * currencies with published prices are offered: until a currency has prices, visitors who would see it get Indian
+ * rupees (or whichever currency is priced) rather than an empty pricing page.
+ */
 @Injectable({ providedIn: 'root' })
 export class SiteCurrency {
-  readonly currency = signal<CurrencyCode>(this.initial());
+  /** What the visitor picked, or our guess. */
+  private readonly chosen = signal<CurrencyCode>(this.initial());
+  /** Currencies the published catalogue has prices in; null until the catalogue has loaded. */
+  readonly available = signal<CurrencyCode[] | null>(null);
+  /** The currency actually shown. */
+  readonly currency = computed<CurrencyCode>(() => {
+    const c = this.chosen();
+    const avail = this.available();
+    if (!avail?.length || avail.includes(c)) return c;
+    return avail.includes('INR') ? 'INR' : avail[0]!;
+  });
+  /** The choices for the header switcher, in our usual order. */
+  readonly options = computed(() => {
+    const avail = this.available();
+    return avail ? CURRENCIES.filter((c) => avail.includes(c.code)) : [];
+  });
 
   private initial(): CurrencyCode {
     try {
@@ -92,7 +111,7 @@ export class SiteCurrency {
   }
 
   set(c: CurrencyCode) {
-    this.currency.set(c);
+    this.chosen.set(c);
     try {
       localStorage.setItem(KEY, c);
     } catch {
