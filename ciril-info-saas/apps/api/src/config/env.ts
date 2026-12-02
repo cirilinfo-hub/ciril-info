@@ -43,6 +43,20 @@ export const envSchema = z
     JWT_ACCESS_SECRET: z.string().min(32),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    /**
+     * AI assistant: an EC P-256 private key (PEM, base64-encoded onto one line) that signs short-lived ES256 "assistant
+     * tokens" for signed-in customers. Its public key is published at /.well-known/jwks.json. Empty: the assistant
+     * cannot act for customers (guest chat still works). Generate one with:
+     *   openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt | base64 -w0
+     */
+    ASSISTANT_JWT_PRIVATE_KEY: z
+      .string()
+      .trim()
+      .default('')
+      .refine((v) => !v || Buffer.from(v, 'base64').toString('utf8').includes('PRIVATE KEY'), 'must be a PEM private key, base64-encoded'),
+    /** The audience the AI agent gateway expects in assistant tokens. */
+    ASSISTANT_JWT_AUDIENCE: z.string().trim().min(1).default('cirilinfo-assistant'),
+    ASSISTANT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
     DATA_ENCRYPTION_KEY: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),

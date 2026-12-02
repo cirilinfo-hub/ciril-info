@@ -33,10 +33,15 @@ export class TenantGuard implements CanActivate {
       throw new ForbiddenException({ code: 'WRONG_PORTAL', message: 'This action is only available in the customer portal.' });
     }
 
-    const requested = req.headers['x-tenant-id'];
-    if (requested !== undefined && (typeof requested !== 'string' || !UUID_RE.test(requested))) {
+    const header = req.headers['x-tenant-id'];
+    if (header !== undefined && (typeof header !== 'string' || !UUID_RE.test(header))) {
       throw new BadRequestException({ code: 'BAD_TENANT', message: 'Invalid organisation id.' });
     }
+    // The assistant acts only for the organisation its token was issued in.
+    if (user.assistantTenantId && header !== undefined && header.toLowerCase() !== user.assistantTenantId.toLowerCase()) {
+      throw new ForbiddenException({ code: 'NO_TENANT_ACCESS', message: 'You do not have access to this organisation.' });
+    }
+    const requested = user.assistantTenantId ?? header;
 
     const memberships = await this.db.tenantMembership.findMany({
       where: {

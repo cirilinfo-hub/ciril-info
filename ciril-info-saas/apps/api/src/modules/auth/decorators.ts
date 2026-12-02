@@ -1,4 +1,5 @@
-import { type ExecutionContext, SetMetadata, createParamDecorator } from '@nestjs/common';
+import { type ExecutionContext, SetMetadata, applyDecorators, createParamDecorator } from '@nestjs/common';
+import { ApiExtension } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { PlatformPermission, TenantPermission } from '../rbac/permissions.js';
 import type { AuthUser, Portal, RequestMeta, TenantContext } from './auth.types.js';
@@ -8,6 +9,19 @@ export const ALLOW_INCOMPLETE = 'auth:allow-incomplete';
 export const PORTAL = 'auth:portal';
 export const PLATFORM_PERMS = 'auth:platform-perms';
 export const TENANT_PERMS = 'auth:tenant-perms';
+
+export const ASSISTANT = 'auth:assistant';
+
+/**
+ * The AI assistant (signed in with an assistant token) may call this route even though it changes something. Without
+ * it, the assistant may only read. Keep this to low-risk actions a customer would happily let a helper do, such as
+ * writing to a support ticket: never payments, cancellations, DNS, team members or security settings, because an AI
+ * can be talked into things by text it reads.
+ */
+export const AssistantAllowed = () => applyDecorators(SetMetadata(ASSISTANT, true), ApiExtension('x-assistant', true));
+
+/** The AI assistant may not call this route even though it only reads (it returns a secret, such as a transfer code). */
+export const NoAssistant = () => applyDecorators(SetMetadata(ASSISTANT, false), ApiExtension('x-assistant', false));
 
 /** No authentication required (marketing data, login, register, webhooks…). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);

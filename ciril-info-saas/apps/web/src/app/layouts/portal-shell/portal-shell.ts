@@ -8,6 +8,7 @@ import {
   type OnDestroy,
   type OnInit,
   computed,
+  effect,
   inject,
   input,
   signal,
@@ -15,7 +16,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
+import { AssistantWidget } from '../../core/assistant/assistant-widget';
 import { AuthService } from '../../core/auth/auth.service';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { Icon } from '../../design-system/icon/icon';
@@ -135,6 +138,18 @@ export class PortalShell implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   private readonly menuRoot = viewChild<ElementRef<HTMLElement>>('menuRoot');
   protected readonly site = RUNTIME_CONFIG.publicUrl;
+  private readonly http = inject(HttpClient);
+  private readonly assistant = inject(AssistantWidget);
+
+  constructor() {
+    // Customer portal: the AI assistant acts for the signed-in customer, in the organisation they are viewing. A new
+    // organisation starts it afresh, so it never carries on with the previous one's token.
+    effect((onCleanup) => {
+      if (this.auth.portal !== 'customer' || !this.auth.tenantId()) return;
+      this.assistant.mount(() => firstValueFrom(this.http.post<{ token: string }>(`${this.auth.api}/auth/assistant-token`, {})).then((r) => r.token));
+      onCleanup(() => this.assistant.unmount());
+    });
+  }
 
   protected readonly navOpen = signal(false);
   protected readonly menuOpen = signal(false);
