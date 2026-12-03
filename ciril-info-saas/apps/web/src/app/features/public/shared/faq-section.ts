@@ -28,7 +28,7 @@ import { SectionHead } from './section-head';
     }
     .ci-faq-blob::before {
       content: ''; position: absolute; inset: 10px; border-radius: inherit;
-      background: url('/images/faq-robot.jpg') center / cover no-repeat;
+      background: url('/images/services/digital-marketing.jpg') 26% 50% / cover no-repeat;
     }
   `,
   template: `
