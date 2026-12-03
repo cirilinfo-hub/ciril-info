@@ -35,8 +35,8 @@ const DEFAULTS = {
   planets: SOLAR_SYSTEM, yearSeconds: 16, trailYears: 2.6, compress: 0.42, maxTurns: 3, planeSpread: 1,
   eccentricity: 0.25, alignToCourse: 1, driftSpeed: 1.5, apex: [272, 53], viewRadius: 3.1, tilt: 45, spin: 252,
   roll: 13.5, lead: 0.12, focus: [0.74, 0.42], scrim: "left", scrimStrength: 0.92, starCount: 1500, glow: 1,
-  showOrbits: false, showSunTrack: true, interactive: true, paused: false, sunColor: "#FFF2CC",
-  bg: [0, 0, 0]
+  showOrbits: false, showSunTrack: true, interactive: true, paused: false, sunColor: "#C6D1FC",
+  bg: [0, 8, 51] // theme navy (--navy #000833)
 };
 
 /** Starts the animation on a canvas whose parent sets its size. Returns a function that stops it. */
@@ -147,13 +147,13 @@ export function mountOrbital(canvas: HTMLCanvasElement): () => void {
     function drawSun(k, t) {
       const [r, g, b] = parseRGB(C.sunColor), pulse = 1 + Math.sin(t * 2.1) * 0.02, R = Math.max(5, Math.min(width, height) * 0.013) * pulse;
       const haze = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 14);
-      haze.addColorStop(0, `rgba(${r},${g},${b},${0.05*k})`); haze.addColorStop(0.4, `rgba(255,190,110,${0.014*k})`); haze.addColorStop(1, "rgba(255,160,80,0)");
+      haze.addColorStop(0, `rgba(${r},${g},${b},${0.05*k})`); haze.addColorStop(0.4, `rgba(95,123,240,${0.03*k})`); haze.addColorStop(1, "rgba(26,59,224,0)");
       ctx.fillStyle = haze; ctx.beginPath(); ctx.arc(cx, cy, R * 14, 0, TAU); ctx.fill();
       const outer = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 4.6);
-      outer.addColorStop(0, `rgba(${r},${g},${b},${0.34*k})`); outer.addColorStop(0.3, `rgba(255,222,160,${0.1*k})`); outer.addColorStop(0.62, `rgba(255,196,110,${0.025*k})`); outer.addColorStop(1, "rgba(255,180,90,0)");
+      outer.addColorStop(0, `rgba(${r},${g},${b},${0.34*k})`); outer.addColorStop(0.3, `rgba(160,176,240,${0.12*k})`); outer.addColorStop(0.62, `rgba(95,123,240,${0.04*k})`); outer.addColorStop(1, "rgba(26,59,224,0)");
       ctx.fillStyle = outer; ctx.beginPath(); ctx.arc(cx, cy, R * 4.6, 0, TAU); ctx.fill();
       const bloom = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 2.3);
-      bloom.addColorStop(0, `rgba(255,255,255,${k})`); bloom.addColorStop(0.42, `rgba(255,252,240,${0.7*k})`); bloom.addColorStop(0.72, `rgba(${r},${g},${b},${0.22*k})`); bloom.addColorStop(1, "rgba(255,210,140,0)");
+      bloom.addColorStop(0, `rgba(255,255,255,${k})`); bloom.addColorStop(0.42, `rgba(240,244,255,${0.7*k})`); bloom.addColorStop(0.72, `rgba(${r},${g},${b},${0.22*k})`); bloom.addColorStop(1, "rgba(160,176,240,0)");
       ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(cx, cy, R * 2.3, 0, TAU); ctx.fill();
       ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
     }
@@ -173,7 +173,7 @@ export function mountOrbital(canvas: HTMLCanvasElement): () => void {
         const near = Math.min(1, (P.depth - D_NEAR * 0.75) / (D_NEAR * 0.6)), far = 1 - Math.max(0, (P.depth - D_FAR * 0.78) / (D_FAR * 0.32));
         let a = (0.2 + sMag[s] * 1.05) * Math.pow(dRef / P.depth, 0.8) * near * far; if (a <= 0.012) continue;
         a *= 0.82 + 0.18 * Math.sin(t * 9 + sPhase[s]);
-        const col = sTint[s] === 1 ? "175,205,255" : sTint[s] === 2 ? "255,214,170" : "255,255,255";
+        const col = sTint[s] === 1 ? "175,205,255" : sTint[s] === 2 ? "251,189,184" : "255,255,255";
         const size = Math.min(2.3, 0.55 + sMag[s] * 1.5 * Math.pow(dRef / P.depth, 0.5));
         ctx.fillStyle = `rgba(${col},${Math.min(1, a).toFixed(3)})`;
         if (size < 1.05) ctx.fillRect(P.x, P.y, size, size); else { ctx.beginPath(); ctx.arc(P.x, P.y, size * 0.5, 0, TAU); ctx.fill(); }
@@ -182,7 +182,7 @@ export function mountOrbital(canvas: HTMLCanvasElement): () => void {
         const back = C.driftSpeed * C.trailYears * 1.1; project(0, 0, 0); const hx = P.x, hy = P.y; project(-DIR.x * back, -DIR.y * back, -DIR.z * back);
         if (P.ok) {
           const grad = ctx.createLinearGradient(hx, hy, P.x, P.y);
-          grad.addColorStop(0, `rgba(255,246,214,${k})`); grad.addColorStop(0.45, `rgba(255,206,110,${0.55*k})`); grad.addColorStop(1, "rgba(255,180,80,0)");
+          grad.addColorStop(0, `rgba(230,236,255,${k})`); grad.addColorStop(0.4, `rgba(95,123,240,${0.6*k})`); grad.addColorStop(0.75, `rgba(244,106,96,${0.3*k})`); grad.addColorStop(1, "rgba(244,106,96,0)");
           ctx.strokeStyle = grad; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(P.x, P.y);
           ctx.lineWidth = 11; ctx.globalAlpha = 0.16; ctx.stroke(); ctx.lineWidth = 4; ctx.globalAlpha = 0.3; ctx.stroke(); ctx.globalAlpha = 1; ctx.lineWidth = 1.8; ctx.stroke();
         }

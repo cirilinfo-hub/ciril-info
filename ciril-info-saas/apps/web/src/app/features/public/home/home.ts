@@ -26,8 +26,16 @@ import { OrbitalBg } from './orbital-bg';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     /* Home hero (design reference: dark orbital hero). */
-    .ci-hero { position: relative; isolation: isolate; overflow: clip; background: #000; color: #fff; }
-    .ci-hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #000; }
+    .ci-hero { position: relative; isolation: isolate; overflow: clip; background: var(--navy); color: #fff; }
+    .ci-hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: var(--navy); }
+    /* Theme glows over the canvas: royal blue low left, coral low right, and a navy fade into the next section. */
+    .ci-hero-bg::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(60% 55% at 8% 100%, rgba(26, 59, 224, .38), transparent 70%),
+        radial-gradient(40% 45% at 100% 100%, rgba(240, 72, 62, .2), transparent 70%),
+        radial-gradient(50% 40% at 70% 0%, rgba(95, 123, 240, .16), transparent 70%);
+    }
     .ci-orbital { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
     .ci-hero-inner { display: grid; gap: 32px; align-items: center; min-height: 720px; padding-bottom: 48px; }
     @media (min-width: 1024px) {
@@ -47,7 +55,7 @@ import { OrbitalBg } from './orbital-bg';
       border-radius: 999px; font: 500 14px/20px var(--font-sans); text-decoration: none;
       transition: background-color .15s, color .15s, box-shadow .15s;
     }
-    .ci-hero-btn--solid { background: #fff; color: #000; }
+    .ci-hero-btn--solid { background: #fff; color: var(--navy); }
     .ci-hero-btn--solid:hover { background: rgba(255, 255, 255, .9); }
     .ci-hero-btn--line { color: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
     .ci-hero-btn--line:hover { color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
