@@ -191,11 +191,9 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .ci-showcase-dot { position: absolute; width: 12px; height: 12px; border-radius: 50%; }
 .ci-showcase-dot--a { left: 8%; top: 40%; background: #B99BFF; box-shadow: 0 0 12px rgba(185, 155, 255, .8); }
 .ci-showcase-dot--b { right: 2%; bottom: 14%; background: #FF2BD6; box-shadow: 0 0 12px rgba(255, 43, 214, .8); }
-.ci-svc-photo { display: block; width: 100%; height: 100%; object-fit: cover; }
 // Section heading stacked (overline, title, lead) when it shares a row with a picture.
-.ci-svc-split .cx-head, .ci-faq-split .cx-head { display: block !important; max-width: none; margin-bottom: 0; }
+.ci-faq-split .cx-head { display: block !important; max-width: none; }
 .ci-faq-split .cx-head { margin-bottom: var(--space-8, 40px); }
-.ci-svc-split .cx-head > * + *, .ci-faq-split .cx-head > * + * { margin-top: var(--space-4, 16px) !important; }
-.ci-svc-split .cx-head .cx-lead { max-width: 52ch; }
-.ci-svc-split .cx-overline, .ci-faq-split .cx-overline { display: block; }
+.ci-faq-split .cx-head > * + * { margin-top: var(--space-4, 16px) !important; }
+.ci-faq-split .cx-overline { display: block; }
 @media (max-width: 1023px) { .ci-showcase { max-width: 300px; } }

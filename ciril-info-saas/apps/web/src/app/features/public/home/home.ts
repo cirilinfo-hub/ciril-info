@@ -4,8 +4,7 @@ import { RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { Art } from '../../../design-system/art/art';
 import { Icon } from '../../../design-system/icon/icon';
-import { PROCESS_STEPS, SERVICES } from '../content/services.content';
-import { CtaBand } from '../shared/cta-band';
+import { SERVICES } from '../content/services.content';
 import { DomainSearch } from '../shared/domain-search';
 import { FaqSection } from '../shared/faq-section';
 import { ProcessSection } from '../shared/process-section';
@@ -22,7 +21,7 @@ import { OrbitalBg } from './orbital-bg';
   selector: 'ci-home',
   imports: [
     AsyncPipe, RouterLink, Icon, Art, Reveal, OrbitalBg, SectionHead, ProcessSection, ProjectCard, ProjectDialog,
-    TestimonialsSection, FaqSection, CtaBand, DomainSearch,
+    TestimonialsSection, FaqSection, DomainSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -64,11 +63,6 @@ import { OrbitalBg } from './orbital-bg';
       .ci-hero-cta { animation-delay: .24s; }
       .ci-hero-domain { animation: ci-hero-rise .7s .36s cubic-bezier(.16, 1, .3, 1) both; }
     }
-    /* Services: heading beside the decorative showcase picture (design reference). */
-    .ci-svc-split { display: grid; gap: var(--space-8, 40px); align-items: center; margin-bottom: var(--space-10, 48px); }
-    .ci-svc-split ci-section-head { display: block; }
-    @media (min-width: 1024px) { .ci-svc-split { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: var(--space-16, 64px); } }
-
     /* Domain search, glass card at the bottom right of the hero. */
     .ci-hero-domain {
       display: grid; gap: 14px; padding: 24px; border-radius: 20px; color: #fff;
@@ -121,46 +115,66 @@ import { OrbitalBg } from './orbital-bg';
       </div>
     </div>
 
-    <section class="cx-section cx-section--subtle" aria-labelledby="value-h">
-      <div class="cx-container">
-        <ci-section-head
-          overline="Why it matters"
-          title="Everything Your Business Needs to"
-          highlight="Grow Online"
-          lead="One team for the full journey, from the first idea to a presence that keeps growing."
-          headingId="value-h"
-        />
-        <div class="cx-cols">
+    <section class="cx-section zx-why" aria-labelledby="value-h">
+      <div class="cx-container zx-split">
+        <div class="zx-stagger">
           @for (v of values; track v.title; let i = $index) {
-            <div ciReveal class="cx-col">
-              <div class="cx-col-top"><span class="cx-col-n">{{ '0' + (i + 1) }}</span><ci-art set="value" [index]="i" /></div>
+            <div ciReveal class="zx-fcard">
+              <span class="zx-fcard-ic"><ci-art set="value" [index]="i" /></span>
               <h3>{{ v.title }}</h3>
               <p>{{ v.text }}</p>
             </div>
           }
         </div>
-        <div ciReveal class="cx-stats-wrap">
-          <div class="cf-stats">
-            @if (claimStats$ | async; as stats) {
-              @for (s of stats.length ? stats : facts; track s.label) {
-                <div class="cf-stat"><strong>{{ s.value }}</strong><span>{{ s.label }}</span></div>
-              }
+        <div>
+          <ci-section-head
+            overline="Why it matters"
+            title="Everything Your Business Needs to"
+            highlight="Grow Online"
+            lead="One team for the full journey, from the first idea to a presence that keeps growing."
+            headingId="value-h"
+          />
+          <ul class="zx-checks">
+            @for (w of why.slice(0, 3); track w.title) {
+              <li>
+                <span class="zx-check" aria-hidden="true"><ci-icon name="check" [size]="14" /></span>
+                <div><h3>{{ w.title }}</h3><p>{{ w.text }}</p></div>
+              </li>
             }
-          </div>
+          </ul>
+          @if (claimStats$ | async; as stats) {
+            @if (stats.length) {
+              <div class="cf-stats zx-stats">
+                @for (s of stats; track s.label) { <div class="cf-stat"><strong>{{ s.value }}</strong><span>{{ s.label }}</span></div> }
+              </div>
+            }
+          }
+          <p class="zx-more-row"><a class="zx-more" routerLink="/about">About Ciril Info <ci-icon name="arrow-right" [size]="16" /></a></p>
         </div>
       </div>
     </section>
 
-    <section class="cx-section" aria-labelledby="svc-h" id="services">
+    <section class="cx-section zx-dark cx-on-dark" aria-labelledby="svc-h" id="services">
       <div class="cx-container">
-        <div class="ci-svc-split">
-          <ci-section-head
-            overline="What we do"
-            title="Complete Digital Solutions"
-            highlight="Under One Roof"
-            lead="Five connected services that take your business from first idea to a growing online presence."
-            headingId="svc-h"
-          />
+        <div class="zx-split">
+          <div>
+            <ci-section-head
+              overline="What we do"
+              title="Complete Digital"
+              highlight="Solutions"
+              after="Under One Roof"
+              lead="Five connected services that take your business from first idea to a growing online presence."
+              headingId="svc-h"
+            />
+            <ul class="zx-dlist">
+              @for (s of services.slice(0, 2); track s.slug; let i = $index) {
+                <li>
+                  <span class="zx-dlist-ic"><ci-art set="svcIcon" [index]="i" /></span>
+                  <div><h3><a [routerLink]="['/services', s.slug]">{{ s.name }}</a></h3><p>{{ s.tagline }}</p></div>
+                </li>
+              }
+            </ul>
+          </div>
           <div class="ci-showcase" aria-hidden="true">
             <span class="ci-showcase-orbit"></span>
             <div class="ci-showcase-frame"></div>
@@ -168,47 +182,78 @@ import { OrbitalBg } from './orbital-bg';
             <span class="ci-showcase-dot ci-showcase-dot--b"></span>
           </div>
         </div>
-        <ol class="cx-index">
-          @for (s of services; track s.slug; let i = $index) {
-            <li ciReveal class="cx-index-row">
-              <span class="cx-index-num">{{ '0' + (i + 1) }}</span>
-              <div class="cx-index-art"><img class="ci-svc-photo" [src]="'/images/services/' + s.slug + '.jpg'" alt="" width="880" height="440" loading="lazy" decoding="async" /></div>
-              <div class="cx-index-main">
-                <h3><ci-art set="svcIcon" [index]="i" />{{ s.name }}</h3>
-                <p>{{ s.tagline }}</p>
-                <a class="cx-index-cta" [routerLink]="['/services', s.slug]">{{ s.exploreLabel }}<ci-icon name="arrow-right" [size]="16" /></a>
-              </div>
-              <ul class="cx-feat cx-index-feat" [attr.aria-label]="s.name + ' features'">
-                @for (f of s.features; track f.title) { <li><ci-icon name="check" [size]="16" />{{ f.title }}</li> }
+        <div class="zx-split zx-split--rev">
+          <div class="zx-toolkit-wrap">
+            <span class="zx-half" aria-hidden="true"></span>
+            <div class="zx-toolkit">
+              <div class="zx-toolkit-head"><span>Your digital toolkit</span><span class="zx-toolkit-tag">One team</span></div>
+              <div class="zx-toolkit-big"><strong>{{ services.length }}</strong><span>connected services, one partner</span></div>
+              <ul class="zx-toolkit-list">
+                @for (s of services; track s.slug; let i = $index) {
+                  <li>
+                    <span class="zx-toolkit-ic"><ci-art set="svcIcon" [index]="i" /></span>
+                    <a [routerLink]="['/services', s.slug]">{{ s.name }}</a>
+                    <ci-icon name="chevron-right" [size]="16" />
+                  </li>
+                }
               </ul>
-              <span class="cx-index-go" aria-hidden="true"><ci-icon name="arrow-right" /></span>
+              <a routerLink="/contact" class="cf-btn cf-btn-primary cf-btn-block">Get a Quote</a>
+            </div>
+          </div>
+          <div class="zx-copy">
+            <span class="cx-overline">Built around you</span>
+            <h2 class="cx-h2">Personalised Services For <span class="cx-hl">Growing Businesses</span></h2>
+            <p class="cx-lead">Start with one service or bring everything together. We shape each plan around where your business is today and where you want it to go.</p>
+            <ul class="zx-dchecks">
+              @for (s of services.slice(2); track s.slug) {
+                <li>
+                  <span class="zx-dcheck" aria-hidden="true"><ci-icon name="check" [size]="14" /></span>
+                  <div><h3><a [routerLink]="['/services', s.slug]">{{ s.name }}</a></h3><p>{{ s.tagline }}</p></div>
+                </li>
+              }
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="zx-band-wrap">
+      <div class="cx-container">
+        <div ciReveal class="zx-band">
+          <div>
+            <h2>Ready to Take Your Business to the Next Level?</h2>
+            <p>Let’s create a digital experience that helps your business grow.</p>
+          </div>
+          <div class="zx-band-actions">
+            <a routerLink="/contact" class="cf-btn cf-btn-accent">Start Your Project <ci-icon name="arrow-right" [size]="16" /></a>
+            <a routerLink="/services" class="cf-btn cf-btn-secondary">Our Services</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section class="cx-section zx-help" aria-labelledby="help-h">
+      <div class="cx-container zx-help-grid">
+        <div ciReveal class="zx-help-intro">
+          <span class="cx-overline">Our services</span>
+          <h2 class="cx-h2" id="help-h">How Can We <span class="cx-hl">Help You?</span></h2>
+          <p class="cx-lead">Pick the service you need today. Every one of them connects to the rest when you are ready to grow.</p>
+          <div><a routerLink="/services" class="cf-btn cf-btn-primary">View All Services</a></div>
+        </div>
+        <ol class="zx-rows">
+          @for (s of services; track s.slug; let i = $index) {
+            <li ciReveal class="zx-row">
+              <span class="zx-row-n" aria-hidden="true">{{ '0' + (i + 1) }}</span>
+              <h3>{{ s.name }}</h3>
+              <p>{{ s.tagline }}</p>
+              <a class="zx-row-go" [routerLink]="['/services', s.slug]"><span class="cx-sr">{{ s.exploreLabel }}</span><ci-icon name="arrow-right" [size]="16" /></a>
             </li>
           }
         </ol>
       </div>
     </section>
 
-    <section class="cx-section cx-section--subtle" aria-labelledby="why-h">
-      <div class="cx-container cx-why">
-        <div ciReveal class="cx-why-intro">
-          <span class="cx-overline">Why Ciril Info</span>
-          <h2 class="cx-h2" id="why-h">Why Businesses Choose <span class="cx-hl">Ciril Info</span></h2>
-          <p class="cx-lead">More than a web design company: a complete digital partner for businesses that want to build, establish, promote and grow online.</p>
-          <div><a routerLink="/about" class="cf-btn cf-btn-secondary">About Ciril Info <ci-icon name="arrow-right" [size]="16" /></a></div>
-        </div>
-        <div class="cx-why-list">
-          @for (w of why; track w.title; let i = $index) {
-            <div ciReveal class="cx-why-item">
-              <span class="cf-tile"><ci-art set="why" [index]="i" /></span>
-              <h3>{{ w.title }}</h3>
-              <p>{{ w.text }}</p>
-            </div>
-          }
-        </div>
-      </div>
-    </section>
-
-    <ci-process-section tone="dark" />
+    <ci-process-section tone="subtle" />
 
     @if (projects$ | async; as projects) {
       @if (projects.length) {
@@ -233,7 +278,6 @@ import { OrbitalBg } from './orbital-bg';
 
     <ci-testimonials-section placement="home" />
     <ci-faq-section topic="home" [withArt]="true" />
-    <ci-cta-band />
   `,
 })
 export class Home {
@@ -250,14 +294,7 @@ export class Home {
     { title: 'Reliable Support', text: 'A partner who stays available after launch, with clear communication along the way.' },
   ];
 
-  /** Structural facts about this site's own offer (counted from its content, not claimed results). */
-  protected readonly facts = [
-    { value: String(SERVICES.length), label: 'Core digital services' },
-    { value: String(PROCESS_STEPS.length), label: 'Step process, from discovery to growth' },
-    { value: '1', label: 'Partner for your whole digital presence' },
-  ];
-
-  /** Real, admin-entered figures replace the structural facts once configured. */
+  /** Admin-entered figures (Website claims); nothing is shown until some exist. */
   protected readonly claimStats$ = this.api.site().pipe(map((s) => s?.claims.stats ?? []));
   protected readonly projects$ = this.api.projects().pipe(map((p) => p.slice(0, 4)));
 

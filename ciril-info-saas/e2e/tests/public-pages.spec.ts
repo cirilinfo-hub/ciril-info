@@ -54,8 +54,8 @@ test.describe('Services', () => {
   test('home lists the five services and links to each one', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'desktop only');
     await page.goto('/');
-    await expect(page.locator('.cx-index-row')).toHaveCount(5);
-    await page.getByRole('link', { name: /Explore Development/ }).click();
+    await expect(page.locator('.zx-row')).toHaveCount(5);
+    await page.locator('.zx-row').filter({ hasText: 'Web Development' }).getByRole('link', { name: /Explore Development/ }).click();
     await expect(page).toHaveURL(/\/services\/web-development$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Website Development');
     await expect(page).toHaveTitle(/Web Development — Ciril Info/);
