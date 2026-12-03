@@ -63,10 +63,6 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cf-btn-tertiary { color: var(--ink-900); }
 .cf-btn-tertiary:hover { background: rgba(0, 34, 204, .06); }
 .cf-btn-lg { height: 52px; }
-@media (prefers-reduced-motion: no-preference) {
-  .cf-btn { transition: background-color .2s, color .2s, box-shadow .2s, transform .15s; }
-  .cf-btn:active { transform: scale(.98); }
-}
 
 // ---- Public header: dark glass ----
 .cx-header {
@@ -165,12 +161,6 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .hx-side .hx-iconbtn { background: rgba(255, 255, 255, .08); color: #fff; }
 .hx-side :where(a, button):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(160, 176, 240, .8); }
 .hx-side { scrollbar-color: var(--navy-3) transparent; }
-
-// ---- Motion ----
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes ci-page-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-  main > router-outlet + *, .hx-content > router-outlet + * { animation: ci-page-in .56s cubic-bezier(.16, 1, .3, 1) both; }
-}
 
 // ---- Service photos (design reference) ----
 .cx-index-art { overflow: hidden; padding: 0; }
