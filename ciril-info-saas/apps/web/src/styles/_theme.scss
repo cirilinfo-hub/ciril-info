@@ -80,6 +80,12 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-header .cf-btn-tertiary { color: #fff; }
 .cx-header .cf-btn-tertiary:hover { background: rgba(255, 255, 255, .1); }
 .cx-header .cf-iconbtn { background: rgba(255, 255, 255, .1); color: #fff; }
+// 1024–1279px: with the currency picker the full nav ran past the right edge.
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .cx-header-inner { gap: var(--space-4); }
+  .cx-nav { gap: var(--space-5); }
+  .cx-header-cta { gap: var(--space-2); }
+}
 .cx-header .ci-cur { background-color: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: #fff; }
 .cx-header .ci-cur option { color: var(--ink-900); }
 .cx-header :where(a, button, select):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(224, 91, 240, .7); }

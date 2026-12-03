@@ -15,6 +15,18 @@ main:focus {
   outline: none;
 }
 
+// The core focus rule (`:where(a,button,…):focus-visible`) sets a 4px radius and
+// outranks the components' own radius, so a focused pill button turned square
+// (most visibly when focus returns to it after a dialog closes). Keep each shape.
+.cf-btn:focus-visible,
+.cf-page:focus-visible,
+.cf-seg button:focus-visible {
+  border-radius: var(--radius-pill);
+}
+.cf-iconbtn:focus-visible {
+  border-radius: var(--radius-md);
+}
+
 // Loading skeleton (used for data-driven sections while the API responds).
 .ci-skeleton {
   display: block;

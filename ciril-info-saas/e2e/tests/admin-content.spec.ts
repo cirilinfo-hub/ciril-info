@@ -255,7 +255,7 @@ test.describe('Admin operations', () => {
     await page.keyboard.press('Escape'); // closes the dialog
 
     // --- Staff: invite, change role, disable
-    await nav.getByRole('link', { name: 'Staff' }).click();
+    await nav.getByRole('link', { name: 'Staff', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Staff', level: 1 })).toBeVisible();
     // The list shows the first 20 people (other tests add staff too), so find people by searching.
     const find = page.getByRole('searchbox', { name: 'Search staff' });

@@ -23,9 +23,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .stats { margin-bottom: var(--space-6); }
-    .ad-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-    @media (min-width: 900px) { .ad-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (min-width: 1280px) { .ad-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    /* At most two columns; auto-fit because which panels show depends on permissions, so the shown ones share the width. */
+    .ad-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(340px, calc(50% - 10px))), 1fr)); align-items: start; }
     .ad-num { text-align: right; white-space: nowrap; }
     .ad-days { color: var(--error-700); font-weight: 600; }
     .ad-who { display: flex; align-items: center; gap: 12px; min-width: 0; }

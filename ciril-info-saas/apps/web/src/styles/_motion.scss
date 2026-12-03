@@ -1,5 +1,7 @@
 // Motion layer, from the design reference ("mx-motion").
 // - Only transform, opacity and clip-path move.
+// - Entrances use fill-mode backwards, never both: a transform animation left "in effect" makes its element
+//   the containing block for position:fixed children, which trapped dialogs inside the page.
 // - All movement sits inside (prefers-reduced-motion: no-preference).
 // - Hover effects only for a mouse or trackpad.
 // - States that hide content until it is revealed apply only once the motion
@@ -39,11 +41,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   // ---- Page transition: each routed page rises in ----
-  main > router-outlet + *, .hx-content > router-outlet + * { animation: mx-page-in var(--mx-t3) var(--mx-ease-out) both; }
+  main > router-outlet + *, .hx-content > router-outlet + * { animation: mx-page-in var(--mx-t3) var(--mx-ease-out) backwards; }
   @keyframes mx-page-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
   // ---- Page hero copy: staggered rise ----
-  .cx-pagehero-copy > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) both; }
+  .cx-pagehero-copy > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
   .cx-pagehero-copy > :nth-child(2) { animation-delay: calc(var(--mx-step) * 1); }
   .cx-pagehero-copy > :nth-child(3) { animation-delay: calc(var(--mx-step) * 3); }
   .cx-pagehero-copy > :nth-child(4) { animation-delay: calc(var(--mx-step) * 5); }
@@ -68,28 +70,28 @@
   html[data-mx] .cx-steps::before { transition: transform 1.1s var(--mx-ease-in-out) .15s; }
   @media (min-width: 1024px) { html[data-mx] .cx-steps:not([data-mx-in])::before { transform: scaleX(0); transform-origin: 0 50%; } }
   @media (max-width: 1023px) { html[data-mx] .cx-steps:not([data-mx-in])::before { transform: scaleY(0); transform-origin: 50% 0; } }
-  html[data-mx] .cx-steps[data-mx-in] .cx-step-n { animation: mx-pop .5s var(--mx-ease-out) both; animation-delay: calc(.2s + var(--mx-i, 0) * 180ms); }
+  html[data-mx] .cx-steps[data-mx-in] .cx-step-n { animation: mx-pop .5s var(--mx-ease-out) backwards; animation-delay: calc(.2s + var(--mx-i, 0) * 180ms); }
   @keyframes mx-pop { 0% { scale: .6; } 60% { scale: 1.08; } 100% { scale: 1; } }
 
   // ---- Portals: stats and quick links rise in, charts wipe, meters fill ----
-  .hx-stats-grid > *, .hx-quick > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) both; }
+  .hx-stats-grid > *, .hx-quick > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
   @for $i from 2 through 8 {
     .hx-stats-grid > :nth-child(#{$i}), .hx-quick > :nth-child(#{$i}) { animation-delay: calc(var(--mx-step) * #{$i - 1}); }
   }
-  .hx-plot svg { animation: mx-wipe 1.1s var(--mx-ease-in-out) .25s both; }
-  .hx-plot .hx-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: mx-grow var(--mx-t4) var(--mx-ease-out) .3s both; }
+  .hx-plot svg { animation: mx-wipe 1.1s var(--mx-ease-in-out) .25s backwards; }
+  .hx-plot .hx-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: mx-grow var(--mx-t4) var(--mx-ease-out) .3s backwards; }
   @keyframes mx-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
   @keyframes mx-grow { from { transform: scaleY(0); } to { transform: none; } }
-  .hx-meter-track > * { transform-origin: 0 50%; animation: mx-fill var(--mx-t4) var(--mx-ease-out) .35s both; }
+  .hx-meter-track > * { transform-origin: 0 50%; animation: mx-fill var(--mx-t4) var(--mx-ease-out) .35s backwards; }
   @keyframes mx-fill { from { transform: scaleX(0); } to { transform: none; } }
   .hx-stat strong, .cf-stat strong { font-variant-numeric: tabular-nums; }
 
   // ---- Mobile menu: links cascade in ----
-  .cx-sheet nav > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) both; }
+  .cx-sheet nav > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
   @for $i from 2 through 7 {
     .cx-sheet nav > :nth-child(#{$i}) { animation-delay: #{($i - 1) * 30}ms; }
   }
-  .cx-sheet > .cf-btn, .cx-sheet > .ci-cur-row { animation: mx-rise var(--mx-t3) var(--mx-ease-out) .22s both; }
+  .cx-sheet > .cf-btn, .cx-sheet > .ci-cur-row { animation: mx-rise var(--mx-t3) var(--mx-ease-out) .22s backwards; }
 
   // ---- Header: hides on scroll down, returns on scroll up ----
   .cx-header { transition: transform var(--mx-t2) var(--mx-ease-in-out), box-shadow var(--duration-base) var(--ease-standard), background-color var(--duration-base) var(--ease-standard); }
@@ -107,10 +109,10 @@
   .cf-input { transition: border-color var(--mx-t1) var(--ease-standard), box-shadow var(--mx-t2) var(--mx-ease-out), background-color var(--mx-t1) var(--ease-standard); }
   .cf-input[aria-invalid='true'] { animation: mx-nudge .36s var(--mx-ease-out); }
   @keyframes mx-nudge { 20% { transform: translateX(-4px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-2px); } 100% { transform: none; } }
-  .cf-help-error { animation: mx-rise var(--mx-t2) var(--mx-ease-out) both; }
-  .cf-alert { animation: mx-rise var(--mx-t3) var(--mx-ease-out) both; }
-  .cf-scrim:not(.cf-scrim-inline) { animation: mx-fade var(--mx-t2) var(--ease-standard) both; }
-  .cf-dialog { animation: mx-dialog var(--mx-t3) var(--mx-ease-out) both; }
+  .cf-help-error { animation: mx-rise var(--mx-t2) var(--mx-ease-out) backwards; }
+  .cf-alert { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
+  .cf-scrim:not(.cf-scrim-inline) { animation: mx-fade var(--mx-t2) var(--ease-standard) backwards; }
+  .cf-dialog { animation: mx-dialog var(--mx-t3) var(--mx-ease-out) backwards; }
   @keyframes mx-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes mx-dialog { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 
@@ -120,7 +122,7 @@
       box-shadow var(--mx-t2) var(--mx-ease-out), border-color var(--mx-t2) var(--mx-ease-out);
   }
   // After a filter changes, the results play their entrance once.
-  .cx-work-grid[data-mx-refilter] > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) both; }
+  .cx-work-grid[data-mx-refilter] > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
   .cx-work-grid[data-mx-refilter] > :nth-child(2) { animation-delay: calc(var(--mx-step) * 1); }
   .cx-work-grid[data-mx-refilter] > :nth-child(3) { animation-delay: calc(var(--mx-step) * 2); }
   .cx-work-grid[data-mx-refilter] > :nth-child(n + 4) { animation-delay: calc(var(--mx-step) * 3); }

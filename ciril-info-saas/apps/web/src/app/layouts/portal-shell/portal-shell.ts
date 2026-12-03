@@ -136,11 +136,26 @@ export interface NavSection {
                 <ci-icon name="chevron-down" [size]="16" />
               </button>
               @if (menuOpen()) {
-                <div class="hx-pop hx-menu-list hx-profile-menu" role="menu">
-                  <div class="hx-pop-head"><span><strong>{{ fullName() }}</strong><small>{{ auth.me()?.user?.email }}</small></span></div>
-                  <button type="button" role="menuitem" (click)="go('/security')"><ci-icon name="shield" [size]="16" />Security</button>
-                  <a role="menuitem" [href]="site"><ci-icon name="external" [size]="16" />View website</a>
-                  <button type="button" role="menuitem" class="is-danger" (click)="signOut()"><ci-icon name="logout" [size]="16" />Sign out</button>
+                <div class="hx-pop hx-menu-list hx-profile-menu" role="menu" [attr.aria-label]="fullName()">
+                  <div class="ci-pm-head">
+                    <span class="cf-avatar ci-pm-avatar" aria-hidden="true">{{ initials() }}</span>
+                    <span class="ci-pm-who">
+                      <strong>{{ fullName() }}</strong>
+                      <small [attr.title]="auth.me()?.user?.email">{{ auth.me()?.user?.email }}</small>
+                      <span class="ci-pm-tags">
+                        @if (roleName()) { <span class="ci-pm-tag">{{ roleName() }}</span> }
+                        @if (auth.portal === 'customer' && auth.currentMembership()?.tenant?.name; as org) { <span class="ci-pm-org" [attr.title]="org">{{ org }}</span> }
+                      </span>
+                    </span>
+                  </div>
+                  <button type="button" role="menuitem" (click)="go('/security')"><ci-icon name="shield" [size]="16" /><span>Security<small>Password and two-step sign-in</small></span></button>
+                  @if (auth.portal === 'customer' && auth.can('account:read')) {
+                    <button type="button" role="menuitem" (click)="go('/organisation')"><ci-icon name="building" [size]="16" /><span>Organisation<small>Company details and addresses</small></span></button>
+                  }
+                  <button type="button" role="menuitem" (click)="go('/notifications')"><ci-icon name="bell" [size]="16" /><span>Notifications</span></button>
+                  <a role="menuitem" [href]="site" target="_blank" rel="noopener"><ci-icon name="external" [size]="16" /><span>View website</span></a>
+                  <hr class="ci-pm-sep" />
+                  <button type="button" role="menuitem" class="is-danger" (click)="signOut()"><ci-icon name="logout" [size]="16" /><span>Sign out</span></button>
                 </div>
               }
             </div>
