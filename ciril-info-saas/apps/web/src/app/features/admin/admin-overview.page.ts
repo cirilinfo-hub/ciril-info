@@ -6,7 +6,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { type DashboardSummary, AdminOpsApi } from './admin-ops.api';
-import { type BillingSummary, AdminBillingApi } from './admin-billing.api';
+import { type AdminInvoiceRow, type BillingSummary, AdminBillingApi } from './admin-billing.api';
+import { type AdminRegistration, AdminDomainsApi } from './admin-domains.api';
 import { money } from '../customer/billing.api';
 import { activityLabel } from '../customer/organisation.api';
 import type { IconName } from '../../design-system/icon/icon-paths';
@@ -22,8 +23,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .stats { margin-bottom: var(--space-6); }
-    .ad-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; }
-    @media (min-width: 1100px) { .ad-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .ad-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 900px) { .ad-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1280px) { .ad-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .ad-num { text-align: right; white-space: nowrap; }
+    .ad-days { color: var(--error-700); font-weight: 600; }
     .ad-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .ad-av { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--violet-50); color: var(--violet-700); font: 700 13px/1 var(--font-sans); }
     .ad-who span { display: grid; min-width: 0; }
@@ -37,7 +41,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
     @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
 
     @if (data(); as d) {
-      <section class="hx-stats-grid stats" aria-label="Key figures">
+      <section class="hx-stats-grid stats ci-kpis" aria-label="Key figures">
         @if (bill(); as b) {
           <a class="hx-stat is-link" [routerLink]="auth.link('/invoices')">
             <div class="hx-stat-top"><span class="hx-stat-label">Paid, last 30 days</span><span class="hx-stat-ic is-success"><ci-icon name="file" /></span></div>
@@ -133,6 +137,62 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
       </section>
 
       <div class="ad-grid">
+        @if (overdue(); as list) {
+          <section class="hx-panel" aria-labelledby="od-h">
+            <div class="ci-panel-head"><h2 id="od-h">Overdue invoices</h2><a [routerLink]="auth.link('/invoices')">View all</a></div>
+            @if (list.length) {
+              <div class="cf-table-wrap ci-table-wrap-flush">
+                <table class="cf-table ci-table-flush">
+                  <thead><tr><th scope="col">Customer</th><th scope="col" class="ad-num">Balance</th><th scope="col" class="ad-num">Days</th></tr></thead>
+                  <tbody>
+                    @for (i of list; track i.id) {
+                      <tr>
+                        <td><a class="ci-svc" [routerLink]="auth.link('/invoices')" [queryParams]="{ open: i.id }"><span><b>{{ i.tenant.name }}</b><small>{{ i.number }}</small></span></a></td>
+                        <td class="ad-num">{{ fmtIn(balance(i), i.currency) }}</td>
+                        <td class="ad-num ad-days">{{ daysLate(i) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else { <p class="ad-empty">No overdue invoices.</p> }
+          </section>
+        }
+        @if (expiring(); as list) {
+          <section class="hx-panel" aria-labelledby="ex-h">
+            <div class="ci-panel-head"><h2 id="ex-h">Expiring domains</h2><a [routerLink]="auth.link('/domains')">View all</a></div>
+            @if (list.length) {
+              <div class="cf-table-wrap ci-table-wrap-flush">
+                <table class="cf-table ci-table-flush">
+                  <thead><tr><th scope="col">Domain</th><th scope="col" class="ad-num">Expires</th></tr></thead>
+                  <tbody>
+                    @for (r of list; track r.id) {
+                      <tr>
+                        <td><span class="ci-svc"><span><b>{{ r.name }}</b><small>{{ r.tenant.name }}</small></span></span></td>
+                        <td class="ad-num">{{ r.expiresAt | date: 'd MMM y' }}<small class="ci-sub">{{ daysLeft(r) }}</small></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else { <p class="ad-empty">No active domains yet.</p> }
+          </section>
+        }
+        @if (d.recentActivity; as list) {
+          <section class="hx-panel" aria-labelledby="ra-h">
+            <div class="ci-panel-head"><h2 id="ra-h">Recent activity</h2><a [routerLink]="auth.link('/audit')">Audit log</a></div>
+            @if (list.length) {
+              <ul class="ci-tl">
+                @for (a of list; track a.id) {
+                  <li>
+                    <span class="ci-tl-ic" [class]="actTone(a.action)"><ci-icon [name]="actIcon(a.action)" [size]="16" /></span>
+                    <p><b>{{ label(a.action) }}</b> · {{ a.actor ? a.actor.firstName + ' ' + a.actor.lastName : 'System' }}<time [attr.datetime]="a.createdAt">{{ a.createdAt | date: 'd MMM y, h:mm a' }}</time></p>
+                  </li>
+                }
+              </ul>
+            } @else { <p class="ad-empty">Nothing recorded yet.</p> }
+          </section>
+        }
         @if (d.recentEnquiries; as list) {
           <section class="hx-panel" aria-labelledby="re-h">
             <div class="ci-panel-head"><h2 id="re-h">Latest enquiries</h2><a [routerLink]="auth.link('/inquiries')">View all</a></div>
@@ -151,21 +211,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
             } @else { <p class="ad-empty">No enquiries yet. Messages from the website contact form appear here.</p> }
           </section>
         }
-        @if (d.recentActivity; as list) {
-          <section class="hx-panel" aria-labelledby="ra-h">
-            <div class="ci-panel-head"><h2 id="ra-h">Recent activity</h2><a [routerLink]="auth.link('/audit')">Audit log</a></div>
-            @if (list.length) {
-              <ul class="ci-tl">
-                @for (a of list; track a.id) {
-                  <li>
-                    <span class="ci-tl-ic" [class]="actTone(a.action)"><ci-icon [name]="actIcon(a.action)" [size]="16" /></span>
-                    <p><b>{{ label(a.action) }}</b> · {{ a.actor ? a.actor.firstName + ' ' + a.actor.lastName : 'System' }}<time [attr.datetime]="a.createdAt">{{ a.createdAt | date: 'd MMM y, h:mm a' }}</time></p>
-                  </li>
-                }
-              </ul>
-            } @else { <p class="ad-empty">Nothing recorded yet.</p> }
-          </section>
-        }
       </div>
       <p class="note">Figures come straight from the database. Payments are in test mode until a real payment gateway is connected, so money shown here is not real revenue yet.</p>
     } @else if (!error()) {
@@ -181,9 +226,24 @@ export class AdminOverviewPage implements OnInit {
   protected readonly data = signal<DashboardSummary | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly bill = signal<BillingSummary | null>(null);
+  protected readonly overdue = signal<AdminInvoiceRow[] | null>(null);
+  protected readonly expiring = signal<AdminRegistration[] | null>(null);
+  private readonly domainsApi = inject(AdminDomainsApi);
   protected readonly plural = plural;
   protected readonly fmt = (v: string) => money(v);
   protected readonly label = activityLabel;
+  protected readonly fmtIn = (v: string, c: string) => money(v, c);
+  protected balance(i: AdminInvoiceRow) {
+    return (Number(i.total) - Number(i.amountPaid)).toFixed(2);
+  }
+  protected daysLate(i: AdminInvoiceRow) {
+    return i.dueAt ? Math.max(0, Math.floor((Date.now() - new Date(i.dueAt).getTime()) / 86_400_000)) : '—';
+  }
+  protected daysLeft(r: AdminRegistration) {
+    if (!r.expiresAt) return '';
+    const d = Math.ceil((new Date(r.expiresAt).getTime() - Date.now()) / 86_400_000);
+    return d < 0 ? 'expired' : d === 0 ? 'today' : d === 1 ? 'in 1 day' : `in ${d} days`;
+  }
   protected readonly today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
 
   protected initials(name: string) {
@@ -210,7 +270,11 @@ export class AdminOverviewPage implements OnInit {
     try {
       this.data.set(await this.api.dashboard());
       // Money is shown only to roles that may read billing; the API refuses everyone else.
-      if (this.auth.can('billing:read')) this.bill.set(await this.billing.summary().catch(() => null));
+      if (this.auth.can('billing:read')) {
+        this.bill.set(await this.billing.summary().catch(() => null));
+        void this.billing.overdue().then((r) => this.overdue.set(r.data), () => undefined);
+      }
+      if (this.auth.can('domains:read')) void this.domainsApi.expiring().then((r) => this.expiring.set(r.data), () => undefined);
     } catch (e) {
       this.error.set(toApiError(e).message);
     }

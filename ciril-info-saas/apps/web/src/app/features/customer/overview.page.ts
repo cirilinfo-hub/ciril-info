@@ -47,8 +47,6 @@ const due = (i: InvoiceRow) => Number(i.total) - Number(i.amountPaid);
     .ov-pay { background: var(--error-700); color: #fff; }
     .ov-pay:hover { background: #951C22; }
     .ov-renew { font-size: 13px; color: var(--ink-900); white-space: nowrap; }
-    .ov-acct { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -8px 0 24px; font: 400 13px/20px var(--font-sans); color: var(--ink-600); }
-    .ov-acct b { font-weight: 600; color: var(--ink-900); }
     .ov-empty { margin: 0; padding: 24px; color: var(--ink-600); font-size: 14px; }
   `,
   template: `
@@ -61,9 +59,6 @@ const due = (i: InvoiceRow) => Number(i.total) - Number(i.amountPaid);
         <a class="cf-btn cf-btn-tertiary" [routerLink]="auth.link('/support')"><ci-icon name="life-buoy" [size]="16" />Raise ticket</a>
       }
     </ci-page-head>
-    @if (account(); as a) {
-      <p class="ov-acct"><b>{{ a.name }}</b><span aria-hidden="true">·</span>Account number <span class="ci-mono">{{ a.no }}</span></p>
-    }
 
     @if (pendingPlan(); as p) {
       <div class="cf-alert cf-alert-info" role="status"><ci-icon name="info" /><span>You chose a plan before creating your account. <a [routerLink]="p.path" [queryParams]="p.query">Continue your order</a> or <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" (click)="dismissPlan()">dismiss</button></span></div>
@@ -209,8 +204,6 @@ export class CustomerOverviewPage implements OnInit {
   protected readonly unpaid = signal<InvoiceRow[] | null>(null);
   protected readonly tickets = signal<TicketRow[] | null>(null);
   protected readonly activity = signal<ActivityItem[] | null>(null);
-  /** The customer's account number, which they quote to support. */
-  protected readonly account = signal<{ name: string; no: string } | null>(null);
   protected readonly pendingPlan = signal<{ path: string; query: Record<string, string> } | null>(this.readPendingPlan());
   protected readonly fmt = money;
   protected readonly due = due;
@@ -299,10 +292,6 @@ export class CustomerOverviewPage implements OnInit {
   async ngOnInit() {
     const jobs: Promise<unknown>[] = [
       this.org.activity().then((r) => this.activity.set(r.data.slice(0, 6)), () => this.activity.set([])),
-      this.org.get().then(
-        (o) => o.customerAccount && this.account.set({ name: o.customerAccount.companyName || o.name, no: o.customerAccount.accountNo }),
-        () => undefined,
-      ),
     ];
     if (this.canServices) {
       jobs.push(this.billing.subscriptions().then((r) => this.subs.set(r.data), () => this.subs.set([])));

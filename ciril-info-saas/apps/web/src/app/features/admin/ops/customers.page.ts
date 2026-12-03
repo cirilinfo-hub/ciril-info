@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, type OnInit, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { toApiError } from '../../../core/api/api-error';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Dialog } from '../../../design-system/dialogs/dialog';
@@ -191,7 +192,12 @@ export class CustomersPage extends AdminPage implements OnInit {
   protected label = (s: TenantStatus) => LABEL[s];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
+  private readonly route = inject(ActivatedRoute);
+
   ngOnInit() {
+    // The portal's top-bar search hands its words over as ?q=.
+    const q = this.route.snapshot.queryParamMap.get('q')?.trim();
+    if (q) this.search.set(q);
     return this.load();
   }
 
