@@ -64,6 +64,11 @@ import { OrbitalBg } from './orbital-bg';
       .ci-hero-cta { animation-delay: .24s; }
       .ci-hero-domain { animation: ci-hero-rise .7s .36s cubic-bezier(.16, 1, .3, 1) both; }
     }
+    /* Services: heading beside the decorative showcase picture (design reference). */
+    .ci-svc-split { display: grid; gap: var(--space-8, 40px); align-items: center; margin-bottom: var(--space-10, 48px); }
+    .ci-svc-split ci-section-head { display: block; }
+    @media (min-width: 1024px) { .ci-svc-split { grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: var(--space-16, 64px); } }
+
     /* Domain search, glass card at the bottom right of the hero. */
     .ci-hero-domain {
       display: grid; gap: 14px; padding: 24px; border-radius: 20px; color: #fff;
@@ -148,18 +153,26 @@ import { OrbitalBg } from './orbital-bg';
 
     <section class="cx-section" aria-labelledby="svc-h" id="services">
       <div class="cx-container">
-        <ci-section-head
-          overline="What we do"
-          title="Complete Digital Solutions"
-          highlight="Under One Roof"
-          lead="Five connected services that take your business from first idea to a growing online presence."
-          headingId="svc-h"
-        />
+        <div class="ci-svc-split">
+          <ci-section-head
+            overline="What we do"
+            title="Complete Digital Solutions"
+            highlight="Under One Roof"
+            lead="Five connected services that take your business from first idea to a growing online presence."
+            headingId="svc-h"
+          />
+          <div class="ci-showcase" aria-hidden="true">
+            <span class="ci-showcase-orbit"></span>
+            <div class="ci-showcase-frame"></div>
+            <span class="ci-showcase-dot ci-showcase-dot--a"></span>
+            <span class="ci-showcase-dot ci-showcase-dot--b"></span>
+          </div>
+        </div>
         <ol class="cx-index">
           @for (s of services; track s.slug; let i = $index) {
             <li ciReveal class="cx-index-row">
               <span class="cx-index-num">{{ '0' + (i + 1) }}</span>
-              <div class="cx-index-art"><ci-art set="svcArt" [index]="i" /></div>
+              <div class="cx-index-art"><img class="ci-svc-photo" [src]="'/images/services/' + s.slug + '.jpg'" alt="" width="880" height="440" loading="lazy" decoding="async" /></div>
               <div class="cx-index-main">
                 <h3><ci-art set="svcIcon" [index]="i" />{{ s.name }}</h3>
                 <p>{{ s.tagline }}</p>
@@ -219,7 +232,7 @@ import { OrbitalBg } from './orbital-bg';
     @if (open(); as p) { <ci-project-dialog [project]="p" (closed)="open.set(null)" /> }
 
     <ci-testimonials-section placement="home" />
-    <ci-faq-section topic="home" />
+    <ci-faq-section topic="home" [withArt]="true" />
     <ci-cta-band />
   `,
 })

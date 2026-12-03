@@ -39,7 +39,7 @@ import { Reveal } from '../shared/reveal';
           <article [id]="s.slug" class="cx-ov" [attr.aria-labelledby]="s.slug + '-h'">
             <div ciReveal class="cx-ov-lead">
               <span class="cx-svc-num">SERVICE {{ '0' + (i + 1) }}</span>
-              <div class="cx-svc-art"><ci-art set="svcArt" [index]="i" /></div>
+              <div class="cx-svc-art ci-svc-art-photo"><img [src]="'/images/services/' + s.slug + '.jpg'" alt="" width="880" height="440" loading="lazy" decoding="async" /></div>
               <h2 class="cx-h2" [id]="s.slug + '-h'"><ci-art set="svcIcon" [index]="i" />{{ s.name }}</h2>
               <p class="cx-lead">{{ s.overview }}</p>
               <div class="cx-cta-row">

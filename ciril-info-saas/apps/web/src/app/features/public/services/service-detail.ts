@@ -29,7 +29,7 @@ import { NotFound } from '../not-found/not-found';
           <a routerLink="/contact" [queryParams]="{ service: s.slug }" class="cf-btn cf-btn-accent cf-btn-lg">Request a Quote <ci-icon name="arrow-right" [size]="16" /></a>
           <a routerLink="/services" class="cf-btn cf-btn-secondary cf-btn-lg">All Services</a>
         </div>
-        <div art class="cx-hero-art-lg" role="img" [attr.aria-label]="'Illustration for ' + s.name"><ci-art set="svcHero" [index]="idx()" /></div>
+        <div art class="cx-hero-art-lg ci-svc-hero-photo"><img [src]="'/images/services/' + s.slug + '.jpg'" [alt]="'Photo representing ' + s.name" width="880" height="440" decoding="async" /></div>
       </ci-page-hero>
 
       <section class="cx-section" aria-labelledby="intro-h">
