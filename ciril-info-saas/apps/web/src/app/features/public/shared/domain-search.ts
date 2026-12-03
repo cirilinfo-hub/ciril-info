@@ -12,6 +12,7 @@ let uid = 0;
   selector: 'ci-domain-search',
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.on-dark]': "tone() === 'dark'" },
   styles: `
     :host { display: block; }
     form { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: stretch; }
@@ -23,6 +24,14 @@ let uid = 0;
     @media (max-width: 560px) { button { flex: 1 1 100%; } }
     .msg { flex-basis: 100%; margin: 0; color: var(--color-text-danger, #b42318); font-size: 14px; line-height: 20px; }
     .hint { flex-basis: 100%; margin: 0; color: var(--color-text-secondary); font-size: 14px; line-height: 20px; }
+    /* On a dark background, such as the home hero. */
+    :host(.on-dark) .icon { color: rgba(255, 255, 255, .7); }
+    :host(.on-dark) input { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .28); color: #fff; }
+    :host(.on-dark) input::placeholder { color: rgba(255, 255, 255, .6); }
+    :host(.on-dark) input:hover { border-color: rgba(255, 255, 255, .45); }
+    :host(.on-dark) input:focus { border-color: #fff; box-shadow: 0 0 0 3px rgba(255, 255, 255, .35); outline: none; }
+    :host(.on-dark) .msg { color: #FFB4AD; }
+    :host(.on-dark) .hint { color: rgba(255, 255, 255, .7); }
   `,
   template: `
     <form (submit)="go($event)" role="search" aria-label="Domain search" novalidate>
@@ -40,7 +49,7 @@ let uid = 0;
           spellcheck="false"
           inputmode="url"
           maxlength="253"
-          placeholder="Find your domain, e.g. yourbusiness.com"
+          placeholder="e.g. yourbusiness.com"
           [value]="value()"
           [attr.aria-invalid]="error() ? 'true' : null"
           [attr.aria-describedby]="error() ? id + '-err' : null"
@@ -62,6 +71,8 @@ export class DomainSearch {
   /** What the box starts with, such as the name just searched. */
   readonly value = input('');
   readonly hint = input('');
+  /** 'dark' when the box sits on a dark background. */
+  readonly tone = input<'light' | 'dark'>('light');
 
   protected go(e: Event) {
     e.preventDefault();

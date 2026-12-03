@@ -30,7 +30,11 @@ import { OrbitalBg } from './orbital-bg';
     .ci-hero { position: relative; isolation: isolate; overflow: clip; background: #000; color: #fff; }
     .ci-hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #000; }
     .ci-orbital { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-    .ci-hero-inner { display: flex; align-items: center; min-height: 720px; }
+    .ci-hero-inner { display: grid; gap: 32px; align-items: center; min-height: 720px; padding-bottom: 48px; }
+    @media (min-width: 1024px) {
+      .ci-hero-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); padding-bottom: 56px; }
+      .ci-hero-domain { align-self: end; }
+    }
     .ci-hero-copy { max-width: 34rem; padding-block: 64px; }
     .ci-hero-h {
       margin: 0; color: #fff; font-family: var(--font-sans) !important; font-weight: 300;
@@ -52,18 +56,25 @@ import { OrbitalBg } from './orbital-bg';
     @media (min-width: 640px) { .ci-hero-h { font-size: 3.75rem; } }
     @media (min-width: 768px) { .ci-hero-lead { margin-top: 28px; } .ci-hero-cta { margin-top: 40px; } }
     @media (min-width: 1024px) { .ci-hero-h { font-size: 4.25rem; } }
-    @media (max-width: 767px) { .ci-hero-inner { min-height: 92svh; align-items: flex-start; } .ci-hero-copy { padding-top: 56px; } }
+    @media (max-width: 767px) { .ci-hero-inner { min-height: 92svh; align-items: flex-start; } .ci-hero-copy { padding-top: 56px; padding-bottom: 0; } }
     @media (prefers-reduced-motion: no-preference) {
       @keyframes ci-hero-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
       .ci-hero-copy > * { animation: ci-hero-rise .7s cubic-bezier(.16, 1, .3, 1) both; }
       .ci-hero-lead { animation-delay: .12s; }
       .ci-hero-cta { animation-delay: .24s; }
+      .ci-hero-domain { animation: ci-hero-rise .7s .36s cubic-bezier(.16, 1, .3, 1) both; }
     }
-    .domain-band { padding-block: var(--space-8, 48px); }
-    .domain-card { display: grid; gap: var(--space-4); padding: var(--space-6, 32px); }
-    .domain-card h2 { margin: 0; }
-    .domain-card p { margin: 0; color: var(--color-text-secondary); }
-    .domain-card .more { font-size: 14px; line-height: 20px; }
+    /* Domain search, glass card at the bottom right of the hero. */
+    .ci-hero-domain {
+      display: grid; gap: 14px; padding: 24px; border-radius: 20px; color: #fff;
+      background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14);
+      -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    }
+    .ci-hero-domain h2 { margin: 0; color: #fff; font: 600 22px/28px var(--font-display); letter-spacing: -.01em; }
+    .ci-hero-domain p { margin: 0; color: rgba(255, 255, 255, .7); font: 400 14px/22px var(--font-sans); }
+    .ci-hero-domain .more a { color: #fff; font-weight: 600; text-underline-offset: 3px; }
+    .ci-hero-domain .more a:hover { color: #C6D1FC; }
+    .ci-hero-domain .more a:focus-visible { outline: none; border-radius: 4px; box-shadow: 0 0 0 3px rgba(255, 255, 255, .6); }
   `,
   template: `
     <section class="ci-hero" aria-labelledby="hero-h">
@@ -84,15 +95,10 @@ import { OrbitalBg } from './orbital-bg';
             <a routerLink="/services" class="ci-hero-btn ci-hero-btn--line">Explore Our Services</a>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="domain-band" aria-labelledby="domain-h">
-      <div class="cx-container cx-container--xl">
-        <div class="cf-card domain-card">
-          <h2 id="domain-h" class="ts-heading-3">Find your domain name</h2>
+        <div class="ci-hero-domain" aria-labelledby="domain-h" role="region">
+          <h2 id="domain-h">Find your domain name</h2>
           <p>Check if the name you want is free, and see what it costs to register.</p>
-          <ci-domain-search />
+          <ci-domain-search tone="dark" />
           <p class="more"><a routerLink="/domains">See all domain prices</a></p>
         </div>
       </div>
