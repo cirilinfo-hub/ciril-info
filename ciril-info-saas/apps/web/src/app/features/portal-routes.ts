@@ -21,17 +21,31 @@ import { NotificationsApi } from './customer/notifications.api';
 import { OrganisationApi } from './customer/organisation.api';
 import { QuotesApi } from './customer/quotes.api';
 
+// Navigation groups follow the portal design reference (Overview, My services, Billing, Help, Account; and for staff
+// Overview, Sales, Catalogue, Operations, Website content, Administration).
 const CUSTOMER_NAV: NavSection[] = [
-  { label: 'Overview', items: [{ path: '/', label: 'Dashboard', icon: 'grid', exact: true }] },
+  { label: 'Overview', items: [{ path: '/', label: 'Dashboard', icon: 'home', exact: true }] },
   {
-    label: 'Services & billing',
+    label: 'My services',
     items: [
       { path: '/services', label: 'Services', icon: 'layers', permission: 'services:read' },
-      { path: '/hosting', label: 'Hosting', icon: 'globe', permission: 'services:read' },
-      { path: '/domains', label: 'Domains', icon: 'link', permission: 'services:read' },
+      { path: '/hosting', label: 'Hosting', icon: 'server', permission: 'services:read' },
+      { path: '/domains', label: 'Domains', icon: 'globe', permission: 'services:read' },
+      { path: '/order', label: 'Order', icon: 'plus', permission: 'services:order' },
+    ],
+  },
+  {
+    label: 'Billing',
+    items: [
       { path: '/invoices', label: 'Invoices', icon: 'file', permission: 'billing:read' },
       { path: '/quotes', label: 'Quotes', icon: 'tag', permission: 'billing:read' },
+    ],
+  },
+  {
+    label: 'Help',
+    items: [
       { path: '/support', label: 'Support', icon: 'life-buoy', permission: 'support:read' },
+      { path: '/notifications', label: 'Notifications', icon: 'bell' },
     ],
   },
   {
@@ -45,45 +59,60 @@ const CUSTOMER_NAV: NavSection[] = [
 ];
 
 const ADMIN_NAV: NavSection[] = [
-  { label: 'Overview', items: [{ path: '/', label: 'Dashboard', icon: 'grid', exact: true }] },
   {
-    label: 'Website',
+    label: 'Overview',
     items: [
-      { path: '/products', label: 'Products & Pricing', icon: 'tag', permission: 'products:read' },
+      { path: '/', label: 'Dashboard', icon: 'grid', exact: true },
+      { path: '/readiness', label: 'Launch checklist', icon: 'rocket', permission: 'settings:read' },
+    ],
+  },
+  {
+    label: 'Sales',
+    items: [
+      { path: '/customers', label: 'Customers', icon: 'users', permission: 'tenants:read' },
+      { path: '/subscriptions', label: 'Subscriptions', icon: 'refresh', permission: 'subscriptions:read' },
+      { path: '/invoices', label: 'Invoices', icon: 'file', permission: 'billing:read' },
+      { path: '/quotes', label: 'Quotes', icon: 'tag', permission: 'billing:read' },
       { path: '/coupons', label: 'Coupons', icon: 'percent', permission: 'products:read' },
+      { path: '/chargebacks', label: 'Chargebacks', icon: 'swap', permission: 'billing:read' },
+      { path: '/tds', label: 'TDS certificates', icon: 'receipt', permission: 'billing:read' },
+    ],
+  },
+  {
+    label: 'Catalogue',
+    items: [
+      { path: '/products', label: 'Products & Pricing', icon: 'layers', permission: 'products:read' },
       { path: '/domain-prices', label: 'Domain prices', icon: 'globe', permission: 'domains:read' },
-      { path: '/projects', label: 'Projects', icon: 'layers', permission: 'content:read' },
-      { path: '/testimonials', label: 'Testimonials', icon: 'star', permission: 'content:read' },
-      { path: '/faqs', label: 'FAQs', icon: 'life-buoy', permission: 'content:read' },
-      { path: '/help-centre', label: 'Help centre', icon: 'file', permission: 'kb:write' },
-      { path: '/legal', label: 'Legal pages', icon: 'file', permission: 'content:read' },
-      { path: '/claims', label: 'Website claims', icon: 'percent', permission: 'content:read' },
+      { path: '/tax', label: 'Tax rates', icon: 'percent', permission: 'billing:read' },
     ],
   },
   {
     label: 'Operations',
     items: [
-      { path: '/customers', label: 'Customers', icon: 'building', permission: 'tenants:read' },
-      { path: '/hosting', label: 'Hosting', icon: 'globe', permission: 'hosting:read' },
-      { path: '/hosting-servers', label: 'Hosting servers', icon: 'layers', permission: 'hosting:read' },
+      { path: '/hosting', label: 'Hosting', icon: 'server', permission: 'hosting:read' },
+      { path: '/hosting-servers', label: 'Hosting servers', icon: 'cpu', permission: 'hosting:read' },
       { path: '/domains', label: 'Domains', icon: 'link', permission: 'domains:read' },
-      { path: '/invoices', label: 'Invoices', icon: 'file', permission: 'billing:read' },
-      { path: '/quotes', label: 'Quotes', icon: 'tag', permission: 'billing:read' },
-      { path: '/tds', label: 'TDS certificates', icon: 'receipt', permission: 'billing:read' },
-      { path: '/chargebacks', label: 'Chargebacks', icon: 'shield', permission: 'billing:read' },
-      { path: '/subscriptions', label: 'Subscriptions', icon: 'layers', permission: 'subscriptions:read' },
-      { path: '/support', label: 'Support inbox', icon: 'life-buoy', permission: 'support:read' },
-      { path: '/inquiries', label: 'Enquiries', icon: 'inbox', permission: 'inquiries:read' },
-      { path: '/staff', label: 'Staff', icon: 'users', permission: 'users:read' },
-      { path: '/audit', label: 'Audit log', icon: 'activity', permission: 'audit:read' },
+      { path: '/support', label: 'Support inbox', icon: 'inbox', permission: 'support:read' },
+      { path: '/inquiries', label: 'Enquiries', icon: 'mail', permission: 'inquiries:read' },
+      { path: '/claims', label: 'Website claims', icon: 'check-circle', permission: 'content:read' },
     ],
   },
   {
-    label: 'Settings',
+    label: 'Website content',
     items: [
-      { path: '/company', label: 'Company profile', icon: 'home', permission: 'content:read' },
-      { path: '/tax', label: 'Tax rates', icon: 'percent', permission: 'billing:read' },
-      { path: '/readiness', label: 'Launch checklist', icon: 'rocket', permission: 'settings:read' },
+      { path: '/projects', label: 'Projects', icon: 'palette', permission: 'content:read' },
+      { path: '/testimonials', label: 'Testimonials', icon: 'star', permission: 'content:read' },
+      { path: '/faqs', label: 'FAQs', icon: 'info', permission: 'content:read' },
+      { path: '/help-centre', label: 'Help centre', icon: 'file', permission: 'kb:write' },
+      { path: '/legal', label: 'Legal pages', icon: 'lock', permission: 'content:read' },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { path: '/company', label: 'Company profile', icon: 'building', permission: 'content:read' },
+      { path: '/staff', label: 'Staff', icon: 'user', permission: 'users:read' },
+      { path: '/audit', label: 'Audit log', icon: 'activity', permission: 'audit:read' },
       { path: '/security', label: 'Security', icon: 'shield' },
     ],
   },

@@ -8,3 +8,5 @@
 @use 'styles/theme';
 @use 'styles/home';
 @use 'styles/motion';
+// 4. Customer and admin portals (their own violet palette), scoped to the signed-in shell
+@use 'styles/portal';

@@ -8,6 +8,8 @@ import { PageHead } from '../../shared/components/page-head';
 import { type DashboardSummary, AdminOpsApi } from './admin-ops.api';
 import { type BillingSummary, AdminBillingApi } from './admin-billing.api';
 import { money } from '../customer/billing.api';
+import { activityLabel } from '../customer/organisation.api';
+import type { IconName } from '../../design-system/icon/icon-paths';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -20,31 +22,30 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .stats { margin-bottom: var(--space-6); }
-    .hx-stat strong { font-size: 28px; line-height: 36px; }
-    .panels { display: grid; gap: var(--space-5); grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-    .panel-list { list-style: none; margin: 0; padding: 0; display: grid; }
-    .panel-list li { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--color-border-subtle); }
-    .panel-list li:first-child { border-top: 0; }
-    .panel-list small { display: block; color: var(--color-text-secondary); }
-    .panel-list time { color: var(--color-text-secondary); font-size: 13px; white-space: nowrap; }
-    .empty { color: var(--color-text-secondary); margin: 0; }
-    .more { display: inline-block; margin-top: var(--space-3); }
-    .note { color: var(--color-text-secondary); max-width: 720px; margin: var(--space-6) 0 0; font-size: 14px; }
+    .ad-grid { display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 1100px) { .ad-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .ad-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .ad-av { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--violet-50); color: var(--violet-700); font: 700 13px/1 var(--font-sans); }
+    .ad-who span { display: grid; min-width: 0; }
+    .ad-who b { font: 600 14px/20px var(--font-sans); color: var(--ink-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ad-time { font: 400 12px/16px var(--font-sans); color: var(--ink-600); white-space: nowrap; }
+    .ad-empty { margin: 0; padding: 24px; color: var(--ink-600); font-size: 14px; }
+    .note { color: var(--ink-600); max-width: 720px; margin: var(--space-6) 0 0; font-size: 13px; }
   `,
   template: `
-    <ci-page-head crumb="Dashboard" [title]="'Welcome, ' + (me()?.user?.firstName ?? '')" [sub]="'Signed in as ' + (me()?.platform?.role?.name ?? '') + '.'" />
+    <ci-page-head crumb="Dashboard" [title]="'Welcome, ' + (me()?.user?.firstName ?? '')" [sub]="today + ' · Signed in as ' + (me()?.platform?.role?.name ?? '') + '.'" />
     @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
 
     @if (data(); as d) {
       <section class="hx-stats-grid stats" aria-label="Key figures">
         @if (bill(); as b) {
           <a class="hx-stat is-link" [routerLink]="auth.link('/invoices')">
-            <div class="hx-stat-top"><span class="hx-stat-label">Paid, last 30 days</span><span class="hx-stat-ic"><ci-icon name="file" /></span></div>
+            <div class="hx-stat-top"><span class="hx-stat-label">Paid, last 30 days</span><span class="hx-stat-ic is-success"><ci-icon name="file" /></span></div>
             <strong>{{ fmt(b.paidLast30Days.total) }}</strong>
             <span class="hx-stat-hint">{{ plural(b.paidLast30Days.count, 'paid invoice') }}{{ b.includesTestPayments ? ' · includes test-mode payments' : '' }}</span>
           </a>
           <a class="hx-stat is-link" [routerLink]="auth.link('/invoices')" [queryParams]="{}">
-            <div class="hx-stat-top"><span class="hx-stat-label">Unpaid invoices</span><span class="hx-stat-ic"><ci-icon name="warning" /></span></div>
+            <div class="hx-stat-top"><span class="hx-stat-label">Unpaid invoices</span><span class="hx-stat-ic is-warning"><ci-icon name="warning" /></span></div>
             <strong>{{ fmt(b.outstanding.total) }}</strong>
             <span class="hx-stat-hint">{{ plural(b.outstanding.count, 'invoice') }} waiting for payment</span>
           </a>
@@ -55,7 +56,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
           </a>
           @if (b.openDisputes) {
             <a class="hx-stat is-link" [routerLink]="auth.link('/chargebacks')" data-testid="open-chargebacks">
-              <div class="hx-stat-top"><span class="hx-stat-label">Open chargebacks</span><span class="hx-stat-ic"><ci-icon name="shield" /></span></div>
+              <div class="hx-stat-top"><span class="hx-stat-label">Open chargebacks</span><span class="hx-stat-ic is-error"><ci-icon name="shield" /></span></div>
               <strong>{{ b.openDisputes }}</strong>
               <span class="hx-stat-hint">Answer them in the payment provider's dashboard</span>
             </a>
@@ -63,7 +64,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
         }
         @if (d.enquiries?.followUpsDue) {
           <a class="hx-stat is-link" [routerLink]="auth.link('/inquiries')" [queryParams]="{ due: 'true' }">
-            <div class="hx-stat-top"><span class="hx-stat-label">Follow-ups due</span><span class="hx-stat-ic"><ci-icon name="clock" /></span></div>
+            <div class="hx-stat-top"><span class="hx-stat-label">Follow-ups due</span><span class="hx-stat-ic is-coral"><ci-icon name="clock" /></span></div>
             <strong>{{ d.enquiries!.followUpsDue }}</strong>
             <span class="hx-stat-hint">{{ d.enquiries!.myFollowUpsDue }} of them assigned to you</span>
           </a>
@@ -77,7 +78,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
         }
         @if (d.tickets; as t) {
           <a class="hx-stat is-link" [routerLink]="auth.link('/support')">
-            <div class="hx-stat-top"><span class="hx-stat-label">Open tickets</span><span class="hx-stat-ic"><ci-icon name="life-buoy" /></span></div>
+            <div class="hx-stat-top"><span class="hx-stat-label">Open tickets</span><span class="hx-stat-ic is-info"><ci-icon name="life-buoy" /></span></div>
             <strong>{{ t.open }}</strong>
             <span class="hx-stat-hint">{{ t.unassigned }} not yet assigned</span>
           </a>
@@ -131,35 +132,38 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
         }
       </section>
 
-      <div class="panels">
+      <div class="ad-grid">
         @if (d.recentEnquiries; as list) {
           <section class="hx-panel" aria-labelledby="re-h">
-            <div class="hx-panel-head"><h2 id="re-h" class="ts-heading-5">Latest enquiries</h2></div>
-            <div class="hx-panel-body">
-              @if (list.length) {
-                <ul class="panel-list">
-                  @for (q of list; track q.id) {
-                    <li><span>{{ q.name }}<small>{{ q.service ?? q.email }}</small></span><time [attr.datetime]="q.createdAt">{{ q.createdAt | date: 'd MMM, h:mm a' }}</time></li>
-                  }
-                </ul>
-                <a class="cf-link more" [routerLink]="auth.link('/inquiries')">See all enquiries</a>
-              } @else { <p class="empty">No enquiries yet. Messages from the website contact form appear here.</p> }
-            </div>
+            <div class="ci-panel-head"><h2 id="re-h">Latest enquiries</h2><a [routerLink]="auth.link('/inquiries')">View all</a></div>
+            @if (list.length) {
+              <ul class="ci-rows">
+                @for (q of list; track q.id) {
+                  <li>
+                    <span class="ad-who">
+                      <span class="ad-av" aria-hidden="true">{{ initials(q.name) }}</span>
+                      <span><b>{{ q.name }}</b><small>{{ q.service ?? q.email }}</small></span>
+                    </span>
+                    <time class="ad-time" [attr.datetime]="q.createdAt">{{ q.createdAt | date: 'd MMM, h:mm a' }}</time>
+                  </li>
+                }
+              </ul>
+            } @else { <p class="ad-empty">No enquiries yet. Messages from the website contact form appear here.</p> }
           </section>
         }
         @if (d.recentActivity; as list) {
           <section class="hx-panel" aria-labelledby="ra-h">
-            <div class="hx-panel-head"><h2 id="ra-h" class="ts-heading-5">Recent activity</h2></div>
-            <div class="hx-panel-body">
-              @if (list.length) {
-                <ul class="panel-list">
-                  @for (a of list; track a.id) {
-                    <li><span>{{ a.action }}<small>{{ a.actor ? a.actor.firstName + ' ' + a.actor.lastName : 'System' }}</small></span><time [attr.datetime]="a.createdAt">{{ a.createdAt | date: 'd MMM, h:mm a' }}</time></li>
-                  }
-                </ul>
-                <a class="cf-link more" [routerLink]="auth.link('/audit')">Open the audit log</a>
-              } @else { <p class="empty">Nothing recorded yet.</p> }
-            </div>
+            <div class="ci-panel-head"><h2 id="ra-h">Recent activity</h2><a [routerLink]="auth.link('/audit')">Audit log</a></div>
+            @if (list.length) {
+              <ul class="ci-tl">
+                @for (a of list; track a.id) {
+                  <li>
+                    <span class="ci-tl-ic" [class]="actTone(a.action)"><ci-icon [name]="actIcon(a.action)" [size]="16" /></span>
+                    <p><b>{{ label(a.action) }}</b> · {{ a.actor ? a.actor.firstName + ' ' + a.actor.lastName : 'System' }}<time [attr.datetime]="a.createdAt">{{ a.createdAt | date: 'd MMM y, h:mm a' }}</time></p>
+                  </li>
+                }
+              </ul>
+            } @else { <p class="ad-empty">Nothing recorded yet.</p> }
           </section>
         }
       </div>
@@ -179,6 +183,28 @@ export class AdminOverviewPage implements OnInit {
   protected readonly bill = signal<BillingSummary | null>(null);
   protected readonly plural = plural;
   protected readonly fmt = (v: string) => money(v);
+  protected readonly label = activityLabel;
+  protected readonly today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+
+  protected initials(name: string) {
+    return name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+  }
+
+  protected actIcon(action: string): IconName {
+    if (action.startsWith('invoice') || action.startsWith('payment')) return 'receipt';
+    if (action.startsWith('ticket')) return 'life-buoy';
+    if (action.startsWith('domain')) return 'globe';
+    if (action.startsWith('staff') || action.startsWith('member')) return 'users';
+    if (action.startsWith('auth') || action.startsWith('mfa')) return 'shield';
+    return 'activity';
+  }
+
+  protected actTone(action: string) {
+    if (action.startsWith('payment') || action.endsWith('paid')) return 'is-ok';
+    if (action.includes('void') || action.includes('refund') || action.includes('suspend')) return 'is-err';
+    if (action.startsWith('ticket')) return 'is-warn';
+    return '';
+  }
 
   async ngOnInit() {
     try {

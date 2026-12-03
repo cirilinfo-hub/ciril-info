@@ -56,10 +56,10 @@ export interface NavSection {
     <div class="hx-admin">
       <a class="cx-skip" href="#portal-main">Skip to main content</a>
       @if (navOpen()) { <div class="hx-side-scrim" (click)="navOpen.set(false)" aria-hidden="true"></div> }
-      <aside class="hx-side" [class.is-open]="navOpen()" id="portal-nav" [attr.aria-label]="title() + ' navigation'">
+      <aside class="hx-side" [class.is-open]="navOpen()" [class.is-dense]="auth.portal === 'admin'" id="portal-nav" [attr.aria-label]="title() + ' navigation'">
         <div class="hx-side-brand">
           <a [routerLink]="auth.link('/')" class="cf-wordmark" [attr.aria-label]="'Ciril Info ' + title() + ' home'">ciril<b>info</b></a>
-          <span class="cf-tag cf-tag-violet">{{ auth.portal === 'admin' ? 'Admin' : 'Client' }}</span>
+          @if (auth.portal === 'admin') { <span class="ci-side-tag">Admin</span> }
           <button type="button" class="hx-iconbtn hx-side-close" aria-label="Close navigation" (click)="navOpen.set(false)"><ci-icon name="close" /></button>
         </div>
         <nav class="hx-side-nav">
@@ -77,6 +77,12 @@ export interface NavSection {
         </nav>
         <div class="hx-side-foot">
           <a class="cf-side-item" [href]="site"><ci-icon name="external" />View website</a>
+          @if (footName()) {
+            <div class="ci-side-who">
+              <span class="ci-side-av" [class.is-coral]="auth.portal === 'admin'" aria-hidden="true">{{ footInitials() }}</span>
+              <span class="ci-side-who-text"><strong>{{ footName() }}</strong><small>{{ footSub() }}</small></span>
+            </div>
+          }
         </div>
       </aside>
 
@@ -162,6 +168,18 @@ export class PortalShell implements OnInit, OnDestroy {
     const u = this.auth.me()?.user;
     return u ? `${u.firstName[0] ?? ''}${u.lastName[0] ?? ''}`.toUpperCase() : '';
   });
+  /** Sidebar footer: the organisation being viewed (customer) or the signed-in staff member (admin). */
+  protected readonly footName = computed(() =>
+    this.auth.portal === 'admin' ? this.fullName() : (this.auth.currentMembership()?.tenant.name ?? ''),
+  );
+  protected readonly footSub = computed(() =>
+    this.auth.portal === 'admin' ? this.roleName() : (this.auth.currentMembership()?.role.name ?? ''),
+  );
+  protected readonly footInitials = computed(() =>
+    this.auth.portal === 'admin'
+      ? this.initials()
+      : this.footName().split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).slice(0, 2).map((w) => w[0]!.toUpperCase()).join(''),
+  );
   protected readonly roleName = computed(() => this.auth.me()?.platform?.role.name ?? this.auth.currentMembership()?.role.name ?? '');
   protected readonly visibleNav = computed(() =>
     this.nav()
