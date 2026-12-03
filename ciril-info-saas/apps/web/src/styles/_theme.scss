@@ -95,31 +95,6 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-header .cx-sheet .cf-btn-secondary { background: rgba(255, 255, 255, .1); color: #fff; }
 .cx-header .cx-sheet .cf-btn-secondary:hover { background: rgba(255, 255, 255, .16); }
 
-// ---- Home hero: dark, light-weight headline ----
-.cx-hero {
-  position: relative;
-  background:
-    radial-gradient(60% 70% at 85% 10%, rgba(26, 59, 224, .45), transparent 70%),
-    radial-gradient(45% 55% at 5% 100%, rgba(182, 32, 224, .22), transparent 70%),
-    var(--navy);
-  color: #fff;
-}
-.cx-hero .cx-overline { color: rgba(255, 255, 255, .72); }
-.cx-hero .cx-hero-h { font-weight: 300; letter-spacing: -.03em; color: #fff; }
-.cx-hero .cx-hl {
-  font-weight: 600;
-  background: linear-gradient(90deg, #B99BFF, #E05BF0 55%, #FF4FC8);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-.cx-hero .cx-lead, .cx-hero .cx-hero-points { color: rgba(255, 255, 255, .66); }
-.cx-hero .cx-hero-points .cf-icon { color: #6EE7B7; }
-.cx-hero .cf-btn-accent { background: #fff; color: var(--ink-900); }
-.cx-hero .cf-btn-accent:hover { background: var(--violet-50); }
-.cx-hero .cf-btn-secondary { background: transparent; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .24); }
-.cx-hero .cf-btn-secondary:hover { background: rgba(255, 255, 255, .08); }
-.cx-hero :where(a, button):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(224, 91, 240, .7); }
-.cx-hero .cx-art-panel { background: linear-gradient(160deg, #7B78F2, #9C8CF4 35%, #D69CD8 75%, #F4A6C0); }
-.cx-hero .cx-art-note { color: rgba(255, 255, 255, .5); }
 
 // ---- Ribbon ----
 .cx-marquee { background: linear-gradient(90deg, #3A1590, #5B21B6 45%, #B620E0); }

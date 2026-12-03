@@ -16,16 +16,49 @@ import { Reveal } from '../shared/reveal';
 import { SectionHead } from '../shared/section-head';
 import { TestimonialsSection } from '../shared/testimonials-section';
 import { WHY_ITEMS } from '../content/why.content';
-import { HeroArt } from './hero-art';
+import { OrbitalBg } from './orbital-bg';
 
 @Component({
   selector: 'ci-home',
   imports: [
-    AsyncPipe, RouterLink, Icon, Art, Reveal, HeroArt, SectionHead, ProcessSection, ProjectCard, ProjectDialog,
+    AsyncPipe, RouterLink, Icon, Art, Reveal, OrbitalBg, SectionHead, ProcessSection, ProjectCard, ProjectDialog,
     TestimonialsSection, FaqSection, CtaBand, DomainSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    /* Home hero (design reference: dark orbital hero). */
+    .ci-hero { position: relative; isolation: isolate; overflow: clip; background: #000; color: #fff; }
+    .ci-hero-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #000; }
+    .ci-orbital { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .ci-hero-inner { display: flex; align-items: center; min-height: 720px; }
+    .ci-hero-copy { max-width: 34rem; padding-block: 64px; }
+    .ci-hero-h {
+      margin: 0; color: #fff; font-family: var(--font-sans) !important; font-weight: 300;
+      font-size: 2.5rem; line-height: 1.05; letter-spacing: -.03em; text-wrap: balance;
+    }
+    .ci-hero-h span { display: block; }
+    .ci-hero-lead { margin: 24px 0 0; max-width: 28rem; font: 400 .95rem/1.625 var(--font-sans); color: rgba(255, 255, 255, .6); }
+    .ci-hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+    .ci-hero-btn {
+      display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 12px 24px;
+      border-radius: 999px; font: 500 14px/20px var(--font-sans); text-decoration: none;
+      transition: background-color .15s, color .15s, box-shadow .15s;
+    }
+    .ci-hero-btn--solid { background: #fff; color: #000; }
+    .ci-hero-btn--solid:hover { background: rgba(255, 255, 255, .9); }
+    .ci-hero-btn--line { color: rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+    .ci-hero-btn--line:hover { color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
+    .ci-hero-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255, 255, 255, .6); }
+    @media (min-width: 640px) { .ci-hero-h { font-size: 3.75rem; } }
+    @media (min-width: 768px) { .ci-hero-lead { margin-top: 28px; } .ci-hero-cta { margin-top: 40px; } }
+    @media (min-width: 1024px) { .ci-hero-h { font-size: 4.25rem; } }
+    @media (max-width: 767px) { .ci-hero-inner { min-height: 92svh; align-items: flex-start; } .ci-hero-copy { padding-top: 56px; } }
+    @media (prefers-reduced-motion: no-preference) {
+      @keyframes ci-hero-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+      .ci-hero-copy > * { animation: ci-hero-rise .7s cubic-bezier(.16, 1, .3, 1) both; }
+      .ci-hero-lead { animation-delay: .12s; }
+      .ci-hero-cta { animation-delay: .24s; }
+    }
     .domain-band { padding-block: var(--space-8, 48px); }
     .domain-card { display: grid; gap: var(--space-4); padding: var(--space-6, 32px); }
     .domain-card h2 { margin: 0; }
@@ -33,34 +66,24 @@ import { HeroArt } from './hero-art';
     .domain-card .more { font-size: 14px; line-height: 20px; }
   `,
   template: `
-    <section class="cx-hero" aria-labelledby="hero-h">
-      <div class="cx-container cx-container--xl cx-hero-grid">
-        <div class="cx-hero-top">
-          <span class="cx-overline">Digital Solutions Agency</span>
+    <section class="ci-hero" aria-labelledby="hero-h">
+      <div class="ci-hero-bg"><canvas ciOrbitalBg class="ci-orbital"></canvas></div>
+      <div class="cx-container cx-container--xl ci-hero-inner">
+        <div class="ci-hero-copy">
           <!-- Explicit {{ ' ' }} separators: Angular strips newline-only whitespace between
-               elements, which would join the lines into one unbreakable word on mobile. -->
-          <h1 class="cx-hero-h" id="hero-h">
-            <span class="ln" style="--i: 0">Build Your Digital Presence.</span>{{ ' ' }}
-            <span class="ln cx-hl" style="--i: 1">Accelerate</span>{{ ' ' }}
-            <span class="ln cx-hl" style="--i: 2">Your Growth.</span>
+               elements, which would join the lines into one word for screen readers. -->
+          <h1 class="ci-hero-h" id="hero-h">
+            <span>Build Your Digital Presence.</span>{{ ' ' }}<span>Accelerate Your Growth.</span>
           </h1>
-        </div>
-        <div class="cx-hero-copy">
-          <p class="cx-lead">
+          <p class="ci-hero-lead">
             From stunning websites to powerful digital marketing strategies, Ciril Info helps your business stand out,
             connect with customers, and grow online.
           </p>
-          <div class="cx-cta-row">
-            <a routerLink="/contact" class="cf-btn cf-btn-accent cf-btn-lg">Let’s Get Started <ci-icon name="arrow-right" [size]="16" /></a>
-            <a routerLink="/services" class="cf-btn cf-btn-secondary cf-btn-lg">Explore Our Services</a>
+          <div class="ci-hero-cta">
+            <a routerLink="/contact" class="ci-hero-btn ci-hero-btn--solid">Let’s Get Started</a>
+            <a routerLink="/services" class="ci-hero-btn ci-hero-btn--line">Explore Our Services</a>
           </div>
-          <ul class="cx-hero-points">
-            @for (p of points; track p) {
-              <li><ci-icon name="check-circle" [size]="16" />{{ p }}</li>
-            }
-          </ul>
         </div>
-        <div ciHeroArt></div>
       </div>
     </section>
 
@@ -197,7 +220,6 @@ import { HeroArt } from './hero-art';
 export class Home {
   private readonly api = inject(PublicApi);
 
-  protected readonly points = ['Website Design', 'Development', 'Digital Marketing', 'Promotions', 'Domains'];
   protected readonly services = SERVICES;
   protected readonly why = WHY_ITEMS;
   protected readonly open = signal<PublicProject | null>(null);
