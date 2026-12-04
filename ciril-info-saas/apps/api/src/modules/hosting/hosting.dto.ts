@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -43,4 +43,20 @@ export class PanelNameDto {
 
 export class PanelToggleDto {
   @ApiProperty() @IsBoolean() enabled!: boolean;
+}
+
+const MAILBOX = { message: 'Use letters, digits, dots, hyphens and underscores before the @.' };
+const MAILBOX_RE = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
+
+export class CreateMailboxDto {
+  @ApiProperty({ example: 'hello', description: 'The part before the @.' }) @Transform(lower) @IsString() @Matches(MAILBOX_RE, MAILBOX) login!: string;
+  @ApiProperty({ example: 1024, description: 'Space for this mailbox, in MB.' }) @IsInt() @Min(100, { message: 'Give a mailbox at least 100 MB.' }) @Max(51_200, { message: 'A mailbox can have at most 50 GB.' }) quotaMb!: number;
+}
+
+export class UpdateMailboxDto {
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(100, { message: 'Give a mailbox at least 100 MB.' }) @Max(51_200, { message: 'A mailbox can have at most 50 GB.' }) quotaMb?: number;
+  @ApiPropertyOptional({ type: [String], description: 'Other names before the @ that deliver here.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @Transform(({ value }) => (Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)) : value)) @Matches(MAILBOX_RE, { each: true, ...MAILBOX }) aliases?: string[];
+  @ApiPropertyOptional({ type: [String], description: 'Addresses every message is also sent to.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @Transform(({ value }) => (Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)) : value)) @IsEmail({}, { each: true, message: 'Each forwarding address must be an email address.' }) forwards?: string[];
 }

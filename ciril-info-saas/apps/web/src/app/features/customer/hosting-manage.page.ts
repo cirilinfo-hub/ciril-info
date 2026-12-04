@@ -6,12 +6,14 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { HostingDatabases } from './hosting-databases';
+import { HostingEmail } from './hosting-email';
 import { HostingSsl } from './hosting-ssl';
 import { HOSTING_STATUS, type HostingAccount, HostingApi, type PanelOverview, type PanelUsageKey } from './hosting.api';
 
-type Tab = 'overview' | 'databases' | 'ssl';
+type Tab = 'overview' | 'email' | 'databases' | 'ssl';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
+  { key: 'email', label: 'Email' },
   { key: 'databases', label: 'Databases' },
   { key: 'ssl', label: 'SSL / HTTPS' },
 ];
@@ -27,7 +29,7 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
  */
 @Component({
   selector: 'ci-hosting-manage',
-  imports: [DatePipe, DecimalPipe, RouterLink, Icon, PageHead, HostingDatabases, HostingSsl],
+  imports: [DatePipe, DecimalPipe, RouterLink, Icon, PageHead, HostingDatabases, HostingEmail, HostingSsl],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .back { display: inline-block; margin-bottom: var(--space-3); font-size: 14px; }
@@ -66,6 +68,7 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
 
     @if (overview(); as o) {
       @if (tab() === 'databases') { <ci-hosting-databases [accountId]="account()!.id" [prefix]="o.username + '_'" /> }
+      @if (tab() === 'email') { <ci-hosting-email [accountId]="account()!.id" [webmail]="o.links.webmail" /> }
       @if (tab() === 'ssl') { <ci-hosting-ssl [accountId]="account()!.id" /> }
       @if (tab() === 'overview') {
       <div class="grid">

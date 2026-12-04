@@ -58,6 +58,25 @@ export interface PanelSsl {
   dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
 }
 
+export interface PanelMailbox {
+  id: number;
+  address: string;
+  login: string;
+  quotaMb: number;
+  usedMb: number;
+  enabled: boolean;
+  busy: boolean;
+  aliases: string[];
+  forwards: string[];
+}
+
+export interface PanelEmail {
+  domain: string;
+  enabled: boolean;
+  mailboxes: PanelMailbox[];
+  records: { type: 'A' | 'MX' | 'TXT'; name: string; value: string; priority?: number }[];
+}
+
 /** What a customer is shown for each state, in plain words. Panel and server details never reach the browser. */
 export const HOSTING_STATUS: Record<HostingStatus, { label: string; cls: string; hint: string }> = {
   PENDING: { label: 'Setting up', cls: 'cf-badge-info', hint: 'We are creating your hosting. This usually takes a minute or two.' },
@@ -113,6 +132,24 @@ export class HostingApi {
   }
   setHttpsRedirect(id: string, enabled: boolean) {
     return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/ssl/redirect`, { enabled }));
+  }
+  email(id: string) {
+    return firstValueFrom(this.http.get<PanelEmail>(`${this.base}/${id}/panel/email`));
+  }
+  enableEmail(id: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/email`, {}));
+  }
+  createMailbox(id: string, login: string, quotaMb: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes`, { login, quotaMb }));
+  }
+  updateMailbox(id: string, mailboxId: number, change: { quotaMb?: number; aliases?: string[]; forwards?: string[] }) {
+    return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/mailboxes/${mailboxId}`, change));
+  }
+  resetMailboxPassword(id: string, mailboxId: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes/${mailboxId}/password`, {}));
+  }
+  deleteMailbox(id: string, mailboxId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/mailboxes/${mailboxId}`));
   }
   /** A new control panel password, shown once. The previous one stops working. */
   panelLogin(id: string) {

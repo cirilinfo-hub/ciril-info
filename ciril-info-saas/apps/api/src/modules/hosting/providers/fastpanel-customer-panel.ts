@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { resolve4 } from 'node:dns/promises';
-import { type CustomerPanel, PANEL_NAME_RE, type PanelDatabase, type PanelOverview, type PanelSecret, type PanelSsl, type PanelUsage } from './customer-panel.js';
+import { type CustomerPanel, MAILBOX_LOGIN_RE, type MailboxChange, PANEL_NAME_RE, type PanelDatabase, type PanelEmail, type PanelMailbox, type PanelOverview, type PanelSecret, type PanelSsl, type PanelUsage } from './customer-panel.js';
 import { ProvisioningError } from './hosting-provider.js';
 
 /** One FASTPANEL API call made as the customer's own panel user. */
@@ -11,6 +11,19 @@ interface FpMe { id: number; username: string; home_dir: string; quota: number |
 interface FpDatabase { id: number; name: string; size?: number; action?: string | null; server_id?: number }
 interface FpDbUser { id: number; login: string; action?: string | null }
 interface FpCertificate { id: number; common_name?: string; action?: string | null; type?: string; expired_at?: string }
+interface FpMailDomain { id: number; name: string; enabled?: boolean; action?: string | null }
+interface FpMailbox {
+  id: number;
+  domain_id: number;
+  login: string;
+  address: string;
+  quota?: number;
+  size?: number;
+  enabled?: boolean;
+  action?: string | null;
+  aliases?: { login: string }[];
+  redirects?: { redirect: string }[];
+}
 interface FpSiteRow {
   id: number;
   domain: string;
@@ -183,6 +196,89 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     await this.call('PUT', `/api/sites/${site.id}`, { https_redirect: enabled });
   }
 
+  // ─── Email ───
+
+  async email(): Promise<PanelEmail> {
+    const site = await this.requireSite();
+    const domain = await this.mailDomain();
+    const boxes = domain ? (((await this.call('GET', `/api/email/domains/${domain.id}/boxs`)).data as FpMailbox[] | null) ?? []) : [];
+    return {
+      domain: this.opts.domain,
+      enabled: Boolean(domain),
+      mailboxes: boxes.map(mailbox),
+      records: domain ? await this.mailRecords(domain, site) : [],
+    };
+  }
+
+  async enableEmail(): Promise<void> {
+    if (await this.mailDomain()) return;
+    const site = await this.requireSite();
+    const ip = site.ips?.[0]?.ip;
+    if (!ip) throw new ProvisioningError('The website has no IP address on the server.', false);
+    // Made as the customer's own user, so it is theirs (FASTPANEL ignores owner fields from the admin here).
+    await this.call('POST', '/api/email/domains', { name: this.opts.domain, ips: [{ ip }] });
+  }
+
+  async createMailbox(login: string, quotaMb: number): Promise<PanelSecret> {
+    const domain = await this.mailDomain();
+    if (!domain) throw refusal('Switch email on for this domain first.');
+    const name = mailboxName(login);
+    const password = newPassword();
+    await this.call('POST', `/api/email/domains/${domain.id}/boxs`, { login: name, password, quota: quotaMb }, { secret: password });
+    return { login: `${name}@${domain.name}`, password };
+  }
+
+  async resetMailboxPassword(id: number): Promise<PanelSecret> {
+    const box = await this.ownMailbox(id);
+    const password = newPassword();
+    await this.call('PUT', `/api/mail/box/${box.id}`, { password }, { secret: password });
+    return { login: box.address, password };
+  }
+
+  async updateMailbox(id: number, change: MailboxChange): Promise<void> {
+    const box = await this.ownMailbox(id);
+    const body: Record<string, unknown> = {};
+    if (change.quotaMb !== undefined) body['quota'] = change.quotaMb;
+    if (change.aliases !== undefined) body['aliases'] = [...new Set(change.aliases.map(mailboxName))].filter((a) => a !== box.login).map((a) => ({ login: a }));
+    if (change.forwards !== undefined) body['redirects'] = [...new Set(change.forwards.map(forwardAddress))].map((r) => ({ redirect: r }));
+    if (!Object.keys(body).length) return;
+    await this.call('PUT', `/api/mail/box/${box.id}`, body);
+  }
+
+  async deleteMailbox(id: number): Promise<void> {
+    const box = await this.ownMailbox(id);
+    // Removes the mailbox and the mail in it.
+    await this.call('DELETE', `/api/mail/box/${box.id}`, undefined, { allowNotFound: true });
+  }
+
+  /** The email domain for the account's domain, among those the customer owns. */
+  private async mailDomain(): Promise<FpMailDomain | null> {
+    const domains = ((await this.call('GET', '/api/email/domains')).data as FpMailDomain[] | null) ?? [];
+    return domains.find((d) => d.name === this.opts.domain) ?? null;
+  }
+
+  private async ownMailbox(id: number): Promise<FpMailbox> {
+    const domain = await this.mailDomain();
+    const boxes = domain ? (((await this.call('GET', `/api/email/domains/${domain.id}/boxs`)).data as FpMailbox[] | null) ?? []) : [];
+    const box = boxes.find((b) => b.id === id);
+    if (!box) throw notFound('That email account was not found on this domain.');
+    return box;
+  }
+
+  /** MX to mail.<domain>, its address, SPF, and the server's DKIM key for the domain. */
+  private async mailRecords(domain: FpMailDomain, site: FpSiteRow): Promise<PanelEmail['records']> {
+    const ip = site.ips?.[0]?.ip;
+    const records: PanelEmail['records'] = [];
+    if (ip) {
+      records.push({ type: 'A', name: 'mail', value: ip });
+      records.push({ type: 'MX', name: '@', value: `mail.${domain.name}`, priority: 10 });
+      records.push({ type: 'TXT', name: '@', value: `v=spf1 a mx ip4:${ip} ~all` });
+    }
+    const dkim = (await this.call('GET', `/api/email/domains/${domain.id}/dkim`, undefined, { allowNotFound: true })).data as { name?: string; content?: string } | null;
+    if (dkim?.content && dkim.name) records.push({ type: 'TXT', name: dkim.name, value: dkim.content });
+    return records;
+  }
+
   private async requireSite(): Promise<FpSiteRow> {
     const site = await this.site();
     if (!site) throw new ProvisioningError(`The website ${this.opts.domain} is missing on the server.`, false);
@@ -215,6 +311,25 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     const size = (r.data as { dir_node?: { size?: number } } | null)?.dir_node?.size;
     return typeof size === 'number' ? size : null;
   }
+}
+
+function mailbox(b: FpMailbox): PanelMailbox {
+  return {
+    id: b.id, address: b.address, login: b.login, quotaMb: b.quota ?? 0, usedMb: Math.round(((b.size ?? 0) / 1024 / 1024) * 10) / 10,
+    enabled: b.enabled ?? true, busy: Boolean(b.action), aliases: (b.aliases ?? []).map((a) => a.login), forwards: (b.redirects ?? []).map((r) => r.redirect),
+  };
+}
+
+function mailboxName(login: string): string {
+  const name = login.trim().toLowerCase();
+  if (!MAILBOX_LOGIN_RE.test(name)) throw refusal(`"${login}" cannot be used before the @: use letters, digits, dots, hyphens and underscores.`);
+  return name;
+}
+
+function forwardAddress(address: string): string {
+  const a = address.trim().toLowerCase();
+  if (!/^[^\s@]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(a) || a.length > 254) throw refusal(`"${address}" is not an email address.`);
+  return a;
 }
 
 /** A refusal the customer can act on: shown to them as it is. */

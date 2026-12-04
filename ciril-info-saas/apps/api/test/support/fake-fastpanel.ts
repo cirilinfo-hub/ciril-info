@@ -2,6 +2,8 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 
 export interface FpUserRow { id: number; username: string; password: string; roles: string[]; enabled: boolean; action: string | null; quota: number | null; templateId: number | null }
 export interface FpSiteRow { id: number; domain: string; ownerId: number; httpsRedirect?: boolean; certificate?: { id: number; type: string; expired_at: string } | null }
+export interface FpMailDomainRow { id: number; name: string; ownerId: number }
+export interface FpMailboxRow { id: number; domainId: number; login: string; password: string; quota: number; aliases: string[]; redirects: string[] }
 export interface FpDbRow { id: number; name: string; ownerId: number; users: { id: number; login: string; password: string }[] }
 
 /**
@@ -45,6 +47,8 @@ export class FakeFastpanel {
     this.pending = new Map();
     this.diskUsed = new Map();
     this.databases = new Map();
+    this.mailDomains = new Map();
+    this.mailboxes = new Map();
     this.issuing = new Map();
     this.issueFails = false;
   }
@@ -153,6 +157,10 @@ export class FakeFastpanel {
   diskUsed = new Map<number, number>();
 
   databases = new Map<number, FpDbRow>();
+  mailDomains = new Map<number, FpMailDomainRow>();
+  mailboxes = new Map<number, FpMailboxRow>();
+  private nextMailDomain = 1;
+  private nextMailbox = 1;
   /** Certificates being issued: common name → reads left before it lands on the site (or fails, when issueFails is set). */
   issuing = new Map<string, number>();
   issueFails = false;
@@ -207,6 +215,51 @@ export class FakeFastpanel {
       if (!d) return send(404, { errors: 'record not found' });
       this.databases.delete(d.id);
       return ok({ id: d.id, action: 'DELETING' });
+    }
+    const myMail = [...this.mailDomains.values()].filter((d) => d.ownerId === u.id);
+    const boxView = (b: FpMailboxRow) => {
+      const d = this.mailDomains.get(b.domainId)!;
+      return { id: b.id, domain_id: b.domainId, login: b.login, address: `${b.login}@${d.name}`, quota: b.quota, size: 0, enabled: true, action: null, aliases: b.aliases.map((login) => ({ login })), redirects: b.redirects.map((redirect) => ({ redirect })) };
+    };
+    const myBox = (id: number) => { const b = this.mailboxes.get(id); return b && myMail.some((d) => d.id === b.domainId) ? b : undefined; };
+    if (method === 'GET' && path === '/api/email/domains') return ok(myMail.map((d) => ({ id: d.id, name: d.name, enabled: true, action: null, owner_id: u.id })));
+    if (method === 'POST' && path === '/api/email/domains') {
+      const b = body as { name: string; ips: { ip: string }[] };
+      if ([...this.mailDomains.values()].some((d) => d.name === b.name)) return send(400, { errors: { name: 'Email domain already exists' } });
+      const d = { id: this.nextMailDomain++, name: b.name, ownerId: u.id };
+      this.mailDomains.set(d.id, d);
+      return ok({ id: d.id, name: d.name });
+    }
+    if ((m = /^\/api\/email\/domains\/(\d+)\/(boxs|dkim)$/.exec(path))) {
+      const d = myMail.find((x) => x.id === Number(m![1]));
+      if (!d) return send(404, { errors: 'record not found' });
+      if (m[2] === 'dkim') return ok({ name: 'dkim._domainkey', type: 'TXT', content: 'v=DKIM1; k=rsa; p=MIGfTESTKEY' });
+      if (method === 'GET') return ok([...this.mailboxes.values()].filter((b) => b.domainId === d.id).map(boxView));
+      if (method === 'POST') {
+        const b = body as { login: string; password: string; quota: number };
+        if ([...this.mailboxes.values()].some((x) => x.domainId === d.id && (x.login === b.login || x.aliases.includes(b.login)))) return send(400, { errors: { login: 'Mailbox already exists' } });
+        const box = { id: this.nextMailbox++, domainId: d.id, login: b.login, password: b.password, quota: b.quota, aliases: [], redirects: [] };
+        this.mailboxes.set(box.id, box);
+        return ok(boxView(box));
+      }
+    }
+    if ((m = /^\/api\/mail\/box\/(\d+)$/.exec(path))) {
+      const b = myBox(Number(m[1]));
+      if (!b) return send(404, { errors: 'record not found' });
+      if (method === 'PUT') {
+        const c = body as { password?: string; quota?: number; aliases?: { login?: string }[]; redirects?: { redirect?: string }[] };
+        if (c.redirects?.some((r) => !r.redirect)) return send(400, { errors: { redirects: { 0: { redirect: 'redirect is a required field' } } } });
+        if (c.aliases?.some((a) => !a.login)) return send(400, { errors: { aliases: { 0: { login: 'login is a required field' } } } });
+        if (c.password !== undefined) b.password = c.password;
+        if (c.quota !== undefined) b.quota = c.quota;
+        if (c.aliases) b.aliases = c.aliases.map((a) => a.login!);
+        if (c.redirects) b.redirects = c.redirects.map((r) => r.redirect!);
+        return ok(boxView(b));
+      }
+      if (method === 'DELETE') {
+        this.mailboxes.delete(b.id);
+        return ok({ id: b.id, action: 'DELETING' });
+      }
     }
     if (method === 'GET' && path === '/api/certificates') {
       const out: unknown[] = [];

@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { AdminHostingService } from './admin-hosting.service.js';
-import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, PanelNameDto, PanelToggleDto, SetUpHostingDto, SuspendDto } from './hosting.dto.js';
+import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateMailboxDto, PanelNameDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
 import { HostingPanelService } from './hosting-panel.service.js';
 import { HostingService } from './hosting.service.js';
 
@@ -73,6 +73,29 @@ export class HostingController {
 
   @Put(':id/panel/ssl/redirect') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
   httpsRedirect(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelToggleDto, @ReqMeta() meta: RequestMeta) { return this.panel.setHttpsRedirect(ctx, id, dto.enabled, meta); }
+
+  @Get(':id/panel/email') @RequireTenant('services:read') @Header('Cache-Control', 'no-store')
+  email(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.email(ctx, id); }
+
+  @Post(':id/panel/email') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  enableEmail(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.panel.enableEmail(ctx, id, meta); }
+
+  /** Makes an email account. Its password is shown once and never stored. */
+  @Post(':id/panel/mailboxes') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  createMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: CreateMailboxDto, @ReqMeta() meta: RequestMeta) { return this.panel.createMailbox(ctx, id, dto.login, dto.quotaMb, meta); }
+
+  @Put(':id/panel/mailboxes/:mailboxId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  updateMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @Body() dto: UpdateMailboxDto, @ReqMeta() meta: RequestMeta) {
+    return this.panel.updateMailbox(ctx, id, mailboxId, { quotaMb: dto.quotaMb, aliases: dto.aliases, forwards: dto.forwards }, meta);
+  }
+
+  @Post(':id/panel/mailboxes/:mailboxId/password') @HttpCode(200) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  resetMailboxPassword(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @ReqMeta() meta: RequestMeta) {
+    return this.panel.resetMailboxPassword(ctx, id, mailboxId, meta);
+  }
+
+  @Delete(':id/panel/mailboxes/:mailboxId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  deleteMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @ReqMeta() meta: RequestMeta) { return this.panel.deleteMailbox(ctx, id, mailboxId, meta); }
 }
 
 /** Admin portal: every hosting account. */

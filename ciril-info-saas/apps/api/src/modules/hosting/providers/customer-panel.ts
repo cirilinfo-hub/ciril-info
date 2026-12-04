@@ -59,6 +59,42 @@ export interface PanelSsl {
   dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
 }
 
+export interface PanelMailbox {
+  id: number;
+  address: string;
+  login: string;
+  quotaMb: number;
+  usedMb: number;
+  enabled: boolean;
+  busy: boolean;
+  /** Other addresses at the domain that deliver here (the part before @). */
+  aliases: string[];
+  /** Addresses every message is also sent to. */
+  forwards: string[];
+}
+
+/** A DNS record email needs, to show the customer (or for us to add where we host their DNS). */
+export interface PanelDnsRecord {
+  type: 'A' | 'MX' | 'TXT';
+  name: string;
+  value: string;
+  priority?: number;
+}
+
+export interface PanelEmail {
+  domain: string;
+  /** Email is switched on for the domain on the server. */
+  enabled: boolean;
+  mailboxes: PanelMailbox[];
+  records: PanelDnsRecord[];
+}
+
+export interface MailboxChange {
+  quotaMb?: number;
+  aliases?: string[];
+  forwards?: string[];
+}
+
 export interface CustomerPanel {
   overview(): Promise<PanelOverview>;
 
@@ -74,7 +110,18 @@ export interface CustomerPanel {
   /** A free Let's Encrypt certificate for the website. Refused while the domain does not point at the server. */
   issueCertificate(): Promise<void>;
   setHttpsRedirect(enabled: boolean): Promise<void>;
+
+  email(): Promise<PanelEmail>;
+  /** Switches email on for the account's domain (harmless when it is on). */
+  enableEmail(): Promise<void>;
+  createMailbox(login: string, quotaMb: number): Promise<PanelSecret>;
+  resetMailboxPassword(id: number): Promise<PanelSecret>;
+  updateMailbox(id: number, change: MailboxChange): Promise<void>;
+  deleteMailbox(id: number): Promise<void>;
 }
+
+/** The part of an email address before @, as a mailbox or alias name. */
+export const MAILBOX_LOGIN_RE = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
 
 /** The customer's part of a database or user name: lower-case letters, digits and underscores. */
 export const PANEL_NAME_RE = /^[a-z0-9_]{1,16}$/;

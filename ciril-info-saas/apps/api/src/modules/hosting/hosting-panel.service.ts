@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException, ServiceUnavailableExc
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { HostingGateway } from './hosting-gateway.js';
-import type { CustomerPanel } from './providers/customer-panel.js';
+import type { CustomerPanel, MailboxChange } from './providers/customer-panel.js';
 import { ProvisioningError } from './providers/hosting-provider.js';
 
 /**
@@ -72,6 +72,34 @@ export class HostingPanelService {
   async setHttpsRedirect(ctx: TenantContext, id: string, enabled: boolean, meta: RequestMeta) {
     await this.run(ctx, id, (p) => p.setHttpsRedirect(enabled), true);
     await this.audit(ctx, id, 'hosting.https_redirect', { enabled }, meta);
+  }
+
+  // ─── Email ───
+
+  email(ctx: TenantContext, id: string) {
+    return this.run(ctx, id, (p) => p.email());
+  }
+  async enableEmail(ctx: TenantContext, id: string, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.enableEmail(), true);
+    await this.audit(ctx, id, 'hosting.email_enabled', {}, meta);
+  }
+  async createMailbox(ctx: TenantContext, id: string, login: string, quotaMb: number, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.createMailbox(login, quotaMb), true);
+    await this.audit(ctx, id, 'hosting.mailbox_created', { address: r.login, quotaMb }, meta);
+    return r;
+  }
+  async resetMailboxPassword(ctx: TenantContext, id: string, mailboxId: number, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.resetMailboxPassword(mailboxId), true);
+    await this.audit(ctx, id, 'hosting.mailbox_password_reset', { address: r.login }, meta);
+    return r;
+  }
+  async updateMailbox(ctx: TenantContext, id: string, mailboxId: number, change: MailboxChange, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.updateMailbox(mailboxId, change), true);
+    await this.audit(ctx, id, 'hosting.mailbox_updated', { mailboxId, ...change }, meta);
+  }
+  async deleteMailbox(ctx: TenantContext, id: string, mailboxId: number, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.deleteMailbox(mailboxId), true);
+    await this.audit(ctx, id, 'hosting.mailbox_deleted', { mailboxId }, meta);
   }
 
   private audit(ctx: TenantContext, accountId: string, action: string, metadata: Record<string, unknown>, meta: RequestMeta) {

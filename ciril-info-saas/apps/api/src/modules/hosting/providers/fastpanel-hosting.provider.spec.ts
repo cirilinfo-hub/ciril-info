@@ -190,5 +190,50 @@ describe('FASTPANEL adapter', () => {
       await panel.setHttpsRedirect(true);
       expect((await panel.ssl()).httpsRedirect).toBe(true);
     });
+    it('email: switched on for the domain once, mailboxes with new passwords, aliases and forwarding, and the DNS records mail needs', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'mail.example.com');
+      const panel = await p.panel({ panelUsername, domain: 'mail.example.com' });
+      expect(await panel.email()).toEqual({ domain: 'mail.example.com', enabled: false, mailboxes: [], records: [] });
+      await expect(panel.createMailbox('hello', 1024)).rejects.toMatchObject({ forCustomer: true });
+
+      await panel.enableEmail();
+      await panel.enableEmail(); // already on
+      expect(fp.called('POST', '/api/email/domains')).toHaveLength(1);
+      expect(fp.called('POST', '/api/email/domains')[0]!.body).toEqual({ name: 'mail.example.com', ips: [{ ip: '203.0.113.20' }] });
+
+      const box = await panel.createMailbox('Hello', 1024);
+      expect(box.login).toBe('hello@mail.example.com');
+      await expect(panel.createMailbox('bad name', 1024)).rejects.toMatchObject({ forCustomer: true });
+
+      const e = await panel.email();
+      expect(e.records).toEqual([
+        { type: 'A', name: 'mail', value: '203.0.113.20' },
+        { type: 'MX', name: '@', value: 'mail.mail.example.com', priority: 10 },
+        { type: 'TXT', name: '@', value: 'v=spf1 a mx ip4:203.0.113.20 ~all' },
+        { type: 'TXT', name: 'dkim._domainkey', value: 'v=DKIM1; k=rsa; p=MIGfTESTKEY' },
+      ]);
+      const id = e.mailboxes[0]!.id;
+      await panel.updateMailbox(id, { quotaMb: 2048, aliases: ['info', 'Sales', 'hello'], forwards: ['Owner@Example.net'] });
+      expect((await panel.email()).mailboxes[0]).toMatchObject({ quotaMb: 2048, aliases: ['info', 'sales'], forwards: ['owner@example.net'] });
+      await expect(panel.updateMailbox(id, { forwards: ['not-an-address'] })).rejects.toMatchObject({ forCustomer: true });
+
+      const reset = await panel.resetMailboxPassword(id);
+      expect(fp.mailboxes.get(id)!.password).toBe(reset.password);
+      expect(reset.password).not.toBe(box.password);
+
+      // Another customer's mailbox is not reachable by id.
+      const other = await create(p, 'other.example.com');
+      const op = await p.panel({ panelUsername: other.panelUsername, domain: 'other.example.com' });
+      await op.enableEmail();
+      await op.createMailbox('boss', 500);
+      const theirs = [...fp.mailboxes.values()].find((b) => b.login === 'boss')!.id;
+      await expect(panel.deleteMailbox(theirs)).rejects.toMatchObject({ notFound: true });
+      await expect(panel.resetMailboxPassword(theirs)).rejects.toMatchObject({ notFound: true });
+
+      await panel.deleteMailbox(id);
+      expect(fp.mailboxes.has(id)).toBe(false);
+      expect(fp.mailboxes.has(theirs)).toBe(true);
+    });
   });
 });
