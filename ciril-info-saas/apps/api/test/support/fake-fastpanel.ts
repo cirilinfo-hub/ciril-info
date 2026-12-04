@@ -1,7 +1,8 @@
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http';
 
 export interface FpUserRow { id: number; username: string; password: string; roles: string[]; enabled: boolean; action: string | null; quota: number | null; templateId: number | null }
-export interface FpSiteRow { id: number; domain: string; ownerId: number }
+export interface FpSiteRow { id: number; domain: string; ownerId: number; httpsRedirect?: boolean; certificate?: { id: number; type: string; expired_at: string } | null }
+export interface FpDbRow { id: number; name: string; ownerId: number; users: { id: number; login: string; password: string }[] }
 
 /**
  * A stand-in for FASTPANEL's HTTP API, built from what a real FASTPANEL 8.0 server answered: Bearer tokens, replies wrapped
@@ -43,6 +44,9 @@ export class FakeFastpanel {
     this.settleReads = 1;
     this.pending = new Map();
     this.diskUsed = new Map();
+    this.databases = new Map();
+    this.issuing = new Map();
+    this.issueFails = false;
   }
   user(username: string) {
     return [...this.users.values()].find((u) => u.username === username);
@@ -84,7 +88,7 @@ export class FakeFastpanel {
     const ok = (data: unknown, status = 200) => send(status, { data });
     let m: RegExpExecArray | null;
 
-    if (actor) return this.asCustomer(actor, req.method ?? '', path, url, ok, send);
+    if (actor) return this.asCustomer(actor, req.method ?? '', path, url, body, ok, send);
     if (req.method === 'GET' && path === '/api/switch') {
       const u = this.user(url.searchParams.get('_switch_user') ?? '');
       return u ? send(200, { token: `as:${u.id}` }) : send(404, { errors: 'User not found' });
@@ -148,10 +152,92 @@ export class FakeFastpanel {
   /** Bytes used in each user's home directory, as /api/files/du reports it. */
   diskUsed = new Map<number, number>();
 
+  databases = new Map<number, FpDbRow>();
+  /** Certificates being issued: common name → reads left before it lands on the site (or fails, when issueFails is set). */
+  issuing = new Map<string, number>();
+  issueFails = false;
+  private nextDb = 1;
+  private nextDbUser = 1;
+
   /** Calls made with a customer's own token: FASTPANEL shows them only what they own. */
-  private asCustomer(u: FpUserRow, method: string, path: string, url: URL, ok: (d: unknown, s?: number) => void, send: (s: number, b?: unknown) => void) {
+  private asCustomer(u: FpUserRow, method: string, path: string, url: URL, body: Record<string, unknown> | undefined, ok: (d: unknown, s?: number) => void, send: (s: number, b?: unknown) => void) {
+    let m: RegExpExecArray | null;
     const home = `/var/www/${u.username}/data`;
     const mine = [...this.sites.values()].filter((s) => s.ownerId === u.id);
+    const myDbs = [...this.databases.values()].filter((d) => d.ownerId === u.id);
+    const dbUser = (id: number) => myDbs.flatMap((d) => d.users).find((x) => x.id === id);
+    if (method === 'GET' && path === '/api/databases') return ok(myDbs.map((d) => ({ id: d.id, name: d.name, size: 1024 * 1024, action: null, owner_id: u.id })));
+    if (method === 'GET' && path === '/api/databases/servers') return ok([{ id: 1, name: 'mysql(localhost)', local: true, type: 'mysql', avail: true }]);
+    if (method === 'POST' && path === '/api/databases') {
+      const b = body as { name: string; server_id: number; owner_id: number; user: { login: string; password: string } };
+      if ([...this.databases.values()].some((d) => d.name === b.name)) return send(400, { errors: { name: 'Database already exists' } });
+      const d: FpDbRow = { id: this.nextDb++, name: b.name, ownerId: u.id, users: [{ id: this.nextDbUser++, login: b.user.login, password: b.user.password }] };
+      this.databases.set(d.id, d);
+      return ok({ id: d.id, name: d.name, action: 'CREATING' });
+    }
+    if ((m = /^\/api\/databases\/(\d+)\/users$/.exec(path))) {
+      const d = myDbs.find((x) => x.id === Number(m![1]));
+      if (!d) return send(404, { errors: 'record not found' });
+      if (method === 'GET') return ok(d.users.map((x) => ({ id: x.id, login: x.login })));
+      if (method === 'POST') {
+        // The real panel refuses flat fields here: the user must be wrapped in "user".
+        const nu = (body as { user?: { login?: string; password?: string } }).user;
+        if (!nu?.login) return send(400, { errors: { login: 'login is a required field', password: '«hidden»' } });
+        const x = { id: this.nextDbUser++, login: nu.login, password: nu.password ?? '' };
+        d.users.push(x);
+        return ok({ id: x.id, login: x.login, action: 'CREATING' });
+      }
+    }
+    if ((m = /^\/api\/databases\/users\/(\d+)$/.exec(path))) {
+      const x = dbUser(Number(m[1]));
+      if (!x) return send(404, { errors: 'record not found' });
+      if (method === 'PUT') {
+        // As on the real panel, a flat {password} is answered with 200 and changes nothing.
+        const pw = (body as { user?: { password?: string } }).user?.password;
+        if (pw) x.password = pw;
+        return ok({ id: x.id, login: x.login, action: 'UPDATING' });
+      }
+      if (method === 'DELETE') {
+        for (const d of myDbs) d.users = d.users.filter((y) => y.id !== x.id);
+        return send(200, {});
+      }
+    }
+    if ((m = /^\/api\/databases\/(\d+)$/.exec(path)) && method === 'DELETE') {
+      const d = myDbs.find((x) => x.id === Number(m![1]));
+      if (!d) return send(404, { errors: 'record not found' });
+      this.databases.delete(d.id);
+      return ok({ id: d.id, action: 'DELETING' });
+    }
+    if (method === 'GET' && path === '/api/certificates') {
+      const out: unknown[] = [];
+      for (const [cn, left] of this.issuing) {
+        const site = mine.find((s) => s.domain === cn);
+        if (!site) continue;
+        if (left > 0) {
+          this.issuing.set(cn, left - 1);
+          out.push({ id: 90, common_name: cn, action: 'CREATING', type: 'letsencrypt' });
+        } else {
+          this.issuing.delete(cn);
+          if (!this.issueFails) site.certificate = { id: 90, type: 'letsencrypt', expired_at: '2027-03-04T11:05:25Z' };
+        }
+      }
+      return ok(out);
+    }
+    if (method === 'POST' && path === '/api/certificates') {
+      const b = body as { type: string; virtualhost: number; email?: string; length?: number };
+      const site = mine.find((s) => s.id === b.virtualhost);
+      if (!site) return send(404, { errors: 'record not found' });
+      if (!b.email || !b.length) return send(400, { errors: { email: 'email is a required field' } });
+      this.issuing.set(site.domain, 1);
+      return ok({ id: 90, common_name: site.domain, action: 'CREATING' });
+    }
+    if ((m = /^\/api\/sites\/(\d+)$/.exec(path)) && method === 'PUT') {
+      const site = mine.find((s) => s.id === Number(m![1]));
+      if (!site) return send(404, { errors: 'record not found' });
+      const b = body as { https_redirect?: boolean };
+      if (b.https_redirect !== undefined) site.httpsRedirect = b.https_redirect;
+      return ok({ id: site.id, https_redirect: site.httpsRedirect ?? false });
+    }
     if (method === 'GET' && path === '/api/me') {
       return ok({
         id: u.id, username: u.username, home_dir: home, roles: u.roles, quota: u.quota, enabled: u.enabled,
@@ -161,7 +247,7 @@ export class FakeFastpanel {
     if (method === 'GET' && path === '/api/sites/list') {
       return ok(mine.map((s) => ({
         id: s.id, domain: s.domain, enabled: true, status: 'active', ips: [{ ip: '203.0.113.20' }], index_dir: `${home}/www/${s.domain}`,
-        https_redirect: false, certificate: null, main_backend: { handler: 'php_fpm', handler_version: '83' }, owner: { id: u.id, username: u.username },
+        admin_email: `admin@${s.domain}`, https_redirect: s.httpsRedirect ?? false, certificate: s.certificate ?? null, main_backend: { handler: 'php_fpm', handler_version: '83' }, owner: { id: u.id, username: u.username },
       })));
     }
     if (method === 'GET' && path === '/api/files/du') {

@@ -10,6 +10,8 @@ export type HostingProviderId = 'MOCK' | 'MANUAL' | 'CPANEL' | 'PLESK' | 'FASTPA
 export class ProvisioningError extends Error {
   /** Set by an adapter when the panel said the account does not exist, so a caller can treat that as an answer. */
   notFound = false;
+  /** Written for the customer (e.g. "that name is too long"), so the client area may show it as it is. */
+  forCustomer = false;
 
   constructor(
     message: string,

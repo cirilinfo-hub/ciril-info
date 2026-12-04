@@ -24,6 +24,8 @@ export interface FastpanelConfig {
   /** How long to wait for FASTPANEL to finish creating or changing a user before trying again later. */
   settleMs?: number;
   pollMs?: number;
+  /** Looks up a domain's IPv4 addresses (tests replace it). */
+  resolve?: (host: string) => Promise<string[]>;
 }
 
 interface FpUser { id: number; username: string; roles: string[]; enabled: boolean; action: string | null; quota: number | null }
@@ -152,7 +154,7 @@ export class FastpanelHostingProvider implements HostingProvider {
         throw e;
       }
     };
-    return new FastpanelCustomerPanel(call, { domain: req.domain, panelUrl: `https://${this.cfg.host}:${this.cfg.port}` });
+    return new FastpanelCustomerPanel(call, { domain: req.domain, panelUrl: `https://${this.cfg.host}:${this.cfg.port}`, resolve: this.cfg.resolve });
   }
 
   /** A token for the customer's own panel user, made with the admin token. */

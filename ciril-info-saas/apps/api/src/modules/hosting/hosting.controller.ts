@@ -1,14 +1,17 @@
-import { Body, Controller, Get, Header, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { AdminHostingService } from './admin-hosting.service.js';
-import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, SetUpHostingDto, SuspendDto } from './hosting.dto.js';
+import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, PanelNameDto, PanelToggleDto, SetUpHostingDto, SuspendDto } from './hosting.dto.js';
 import { HostingPanelService } from './hosting-panel.service.js';
 import { HostingService } from './hosting.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
+const int = new ParseIntPipe();
+/** Changes on the server: a steady pace for a person, too slow for a script hammering the panel. */
+const PANEL_WRITE = { default: { limit: 20, ttl: 60_000 } };
 
 /** Customer portal: the organisation's hosting. */
 @ApiTags('hosting')
@@ -37,6 +40,39 @@ export class HostingController {
   @Get(':id/panel') @Throttle({ default: { limit: 60, ttl: 60_000 } }) @RequireTenant('services:read')
   @Header('Cache-Control', 'no-store')
   overview(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.overview(ctx, id); }
+
+  @Get(':id/panel/databases') @RequireTenant('services:read') @Header('Cache-Control', 'no-store')
+  databases(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.databases(ctx, id); }
+
+  /** Makes a database and its first user. The password is shown once and never stored. */
+  @Post(':id/panel/databases') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  createDatabase(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelNameDto, @ReqMeta() meta: RequestMeta) { return this.panel.createDatabase(ctx, id, dto.name, meta); }
+
+  @Post(':id/panel/databases/:databaseId/users') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  addDatabaseUser(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('databaseId', int) databaseId: number, @Body() dto: PanelNameDto, @ReqMeta() meta: RequestMeta) {
+    return this.panel.addDatabaseUser(ctx, id, databaseId, dto.name, meta);
+  }
+
+  @Delete(':id/panel/databases/:databaseId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  deleteDatabase(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('databaseId', int) databaseId: number, @ReqMeta() meta: RequestMeta) { return this.panel.deleteDatabase(ctx, id, databaseId, meta); }
+
+  @Post(':id/panel/database-users/:userId/password') @HttpCode(200) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  resetDatabasePassword(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('userId', int) userId: number, @ReqMeta() meta: RequestMeta) {
+    return this.panel.resetDatabaseUserPassword(ctx, id, userId, meta);
+  }
+
+  @Delete(':id/panel/database-users/:userId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  deleteDatabaseUser(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('userId', int) userId: number, @ReqMeta() meta: RequestMeta) { return this.panel.deleteDatabaseUser(ctx, id, userId, meta); }
+
+  @Get(':id/panel/ssl') @RequireTenant('services:read') @Header('Cache-Control', 'no-store')
+  ssl(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.ssl(ctx, id); }
+
+  /** Asks for a free Let's Encrypt certificate; the server gets it in the background, usually within a minute. */
+  @Post(':id/panel/ssl') @HttpCode(202) @Throttle({ default: { limit: 5, ttl: 3_600_000 } }) @RequireTenant('services:manage')
+  issueCertificate(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.panel.issueCertificate(ctx, id, meta); }
+
+  @Put(':id/panel/ssl/redirect') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  httpsRedirect(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelToggleDto, @ReqMeta() meta: RequestMeta) { return this.panel.setHttpsRedirect(ctx, id, dto.enabled, meta); }
 }
 
 /** Admin portal: every hosting account. */

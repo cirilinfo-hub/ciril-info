@@ -24,6 +24,7 @@ export type PanelUsageKey = 'sites' | 'databases' | 'mailboxes' | 'emailDomains'
 /** The account at a glance, read live from its server. */
 export interface PanelOverview {
   domain: string;
+  username: string;
   website: { enabled: boolean; status: string; ip: string | null; phpVersion: string | null; documentRoot: string | null; httpsRedirect: boolean; hasCertificate: boolean };
   disk: { usedMb: number | null; limitMb: number | null };
   usage: { key: PanelUsageKey; used: number; limit: number | null }[];
@@ -34,6 +35,27 @@ export interface AwaitingSetup {
   subscriptionId: string;
   description: string;
   paidOn: string;
+}
+
+export interface PanelDatabase {
+  id: number;
+  name: string;
+  sizeMb: number;
+  busy: boolean;
+  users: { id: number; login: string }[];
+}
+
+/** A login made on the server, shown once. */
+export interface PanelSecret {
+  login: string;
+  password: string;
+}
+
+export interface PanelSsl {
+  certificate: { type: 'letsencrypt' | 'other'; expiresAt: string | null } | null;
+  issuing: boolean;
+  httpsRedirect: boolean;
+  dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
 }
 
 /** What a customer is shown for each state, in plain words. Panel and server details never reach the browser. */
@@ -64,6 +86,33 @@ export class HostingApi {
   }
   overview(id: string) {
     return firstValueFrom(this.http.get<PanelOverview>(`${this.base}/${id}/panel`));
+  }
+  databases(id: string) {
+    return firstValueFrom(this.http.get<PanelDatabase[]>(`${this.base}/${id}/panel/databases`));
+  }
+  createDatabase(id: string, name: string) {
+    return firstValueFrom(this.http.post<{ database: string; user: PanelSecret }>(`${this.base}/${id}/panel/databases`, { name }));
+  }
+  addDatabaseUser(id: string, databaseId: number, name: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/databases/${databaseId}/users`, { name }));
+  }
+  resetDatabasePassword(id: string, userId: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/database-users/${userId}/password`, {}));
+  }
+  deleteDatabase(id: string, databaseId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/databases/${databaseId}`));
+  }
+  deleteDatabaseUser(id: string, userId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/database-users/${userId}`));
+  }
+  ssl(id: string) {
+    return firstValueFrom(this.http.get<PanelSsl>(`${this.base}/${id}/panel/ssl`));
+  }
+  issueCertificate(id: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/ssl`, {}));
+  }
+  setHttpsRedirect(id: string, enabled: boolean) {
+    return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/ssl/redirect`, { enabled }));
   }
   /** A new control panel password, shown once. The previous one stops working. */
   panelLogin(id: string) {

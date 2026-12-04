@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -30,4 +30,17 @@ export class CannotCompleteDto {
 
 export class SuspendDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(3, 255, { message: 'Give a reason of 3 to 255 characters.' }) @MaxLength(255) reason!: string;
+}
+
+const lower = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value);
+const PANEL_NAME = { message: 'Use up to 16 lower-case letters, digits and underscores.' };
+
+/** The customer's part of a database or database user name; the account's prefix is added for them. */
+export class PanelNameDto {
+  @ApiProperty({ example: 'shop', description: 'Lower-case letters, digits and underscores; the account prefix is added.' })
+  @Transform(lower) @IsString() @Matches(/^[a-z0-9_]{1,16}$/, PANEL_NAME) name!: string;
+}
+
+export class PanelToggleDto {
+  @ApiProperty() @IsBoolean() enabled!: boolean;
 }

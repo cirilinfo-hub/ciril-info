@@ -13,6 +13,8 @@ export interface PanelUsage {
 
 export interface PanelOverview {
   domain: string;
+  /** The account's username on the server: the prefix of its database and user names. */
+  username: string;
   website: {
     enabled: boolean;
     /** The panel's word for its state, e.g. "active". */
@@ -32,6 +34,47 @@ export interface PanelOverview {
   links: { webmail: string; phpMyAdmin: string };
 }
 
+export interface PanelDatabase {
+  id: number;
+  name: string;
+  sizeMb: number;
+  /** The server is still creating, changing or removing it. */
+  busy: boolean;
+  users: { id: number; login: string }[];
+}
+
+/** A login made here, shown to the customer once. */
+export interface PanelSecret {
+  login: string;
+  password: string;
+}
+
+export interface PanelSsl {
+  /** The certificate on the website, if any. */
+  certificate: { type: 'letsencrypt' | 'other'; expiresAt: string | null } | null;
+  /** A certificate has been asked for and the server is still getting it. */
+  issuing: boolean;
+  httpsRedirect: boolean;
+  /** Where the domain points now, and the address it has to point at for a free certificate. */
+  dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
+}
+
 export interface CustomerPanel {
   overview(): Promise<PanelOverview>;
+
+  databases(): Promise<PanelDatabase[]>;
+  /** `name` is the customer's part; the panel adds the account's prefix. Makes a first user with a new password. */
+  createDatabase(name: string): Promise<{ database: string; user: PanelSecret }>;
+  addDatabaseUser(databaseId: number, login: string): Promise<PanelSecret>;
+  resetDatabaseUserPassword(userId: number): Promise<PanelSecret>;
+  deleteDatabase(databaseId: number): Promise<void>;
+  deleteDatabaseUser(userId: number): Promise<void>;
+
+  ssl(): Promise<PanelSsl>;
+  /** A free Let's Encrypt certificate for the website. Refused while the domain does not point at the server. */
+  issueCertificate(): Promise<void>;
+  setHttpsRedirect(enabled: boolean): Promise<void>;
 }
+
+/** The customer's part of a database or user name: lower-case letters, digits and underscores. */
+export const PANEL_NAME_RE = /^[a-z0-9_]{1,16}$/;

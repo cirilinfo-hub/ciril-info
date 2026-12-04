@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
-import type { TenantContext } from '../auth/auth.types.js';
+import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { HostingGateway } from './hosting-gateway.js';
 import type { CustomerPanel } from './providers/customer-panel.js';
 import { ProvisioningError } from './providers/hosting-provider.js';
@@ -31,10 +31,59 @@ export class HostingPanelService {
     return this.run(ctx, id, (p) => p.overview());
   }
 
+  // ─── Databases: new passwords are made here and shown once; they are never stored or logged. ───
+
+  databases(ctx: TenantContext, id: string) {
+    return this.run(ctx, id, (p) => p.databases());
+  }
+  async createDatabase(ctx: TenantContext, id: string, name: string, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.createDatabase(name), true);
+    await this.audit(ctx, id, 'hosting.database_created', { database: r.database }, meta);
+    return r;
+  }
+  async addDatabaseUser(ctx: TenantContext, id: string, databaseId: number, name: string, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.addDatabaseUser(databaseId, name), true);
+    await this.audit(ctx, id, 'hosting.database_user_created', { databaseId, login: r.login }, meta);
+    return r;
+  }
+  async resetDatabaseUserPassword(ctx: TenantContext, id: string, userId: number, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.resetDatabaseUserPassword(userId), true);
+    await this.audit(ctx, id, 'hosting.database_password_reset', { login: r.login }, meta);
+    return r;
+  }
+  async deleteDatabase(ctx: TenantContext, id: string, databaseId: number, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.deleteDatabase(databaseId), true);
+    await this.audit(ctx, id, 'hosting.database_deleted', { databaseId }, meta);
+  }
+  async deleteDatabaseUser(ctx: TenantContext, id: string, userId: number, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.deleteDatabaseUser(userId), true);
+    await this.audit(ctx, id, 'hosting.database_user_deleted', { userId }, meta);
+  }
+
+  // ─── SSL ───
+
+  ssl(ctx: TenantContext, id: string) {
+    return this.run(ctx, id, (p) => p.ssl());
+  }
+  async issueCertificate(ctx: TenantContext, id: string, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.issueCertificate(), true);
+    await this.audit(ctx, id, 'hosting.certificate_requested', {}, meta);
+  }
+  async setHttpsRedirect(ctx: TenantContext, id: string, enabled: boolean, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.setHttpsRedirect(enabled), true);
+    await this.audit(ctx, id, 'hosting.https_redirect', { enabled }, meta);
+  }
+
+  private audit(ctx: TenantContext, accountId: string, action: string, metadata: Record<string, unknown>, meta: RequestMeta) {
+    return this.db.run(ctx, (tx) =>
+      tx.auditLog.create({ data: { action, actorId: ctx.userId, tenantId: ctx.tenantId, entityType: 'hosting_account', entityId: accountId, metadata: metadata as object, ipAddress: meta.ip ?? null, requestId: meta.requestId } }),
+    );
+  }
+
   /**
-   * Opens the account's panel and runs one action, turning panel failures into answers a customer can act on. The panel's
-   * own words are shown only for changes the customer asked for (`showRefusal`: "that name is taken"); otherwise they may
-   * describe our servers, so the customer gets a plain message instead.
+   * Opens the account's panel and runs one action, turning panel failures into answers a customer can act on. Messages we
+   * wrote for the customer are always shown; the panel's own words only for changes the customer asked for (`showRefusal`:
+   * "that name is taken"), since otherwise they may describe our servers.
    */
   private async run<T>(ctx: TenantContext, id: string, act: (p: CustomerPanel) => Promise<T>, showRefusal = false): Promise<T> {
     const account = await this.db.run(ctx, (tx) => tx.hostingAccount.findUnique({ where: { id }, select: { id: true, primaryDomain: true, status: true, panelUsername: true } }));
@@ -51,7 +100,8 @@ export class HostingPanelService {
     } catch (e) {
       if (!(e instanceof ProvisioningError)) throw e;
       if (e.retryable) throw new ServiceUnavailableException({ code: 'PANEL_UNAVAILABLE', message: 'Your hosting server could not be reached just now. Please try again in a minute.' });
-      throw new ConflictException({ code: 'PANEL_REFUSED', message: showRefusal ? e.message : 'Your hosting server could not do this. Please contact support and we will sort it out.' });
+      if (e.forCustomer && e.notFound) throw new NotFoundException({ code: 'PANEL_ITEM_NOT_FOUND', message: e.message });
+      throw new ConflictException({ code: 'PANEL_REFUSED', message: e.forCustomer || showRefusal ? e.message : 'Your hosting server could not do this. Please contact support and we will sort it out.' });
     }
   }
 }

@@ -5,7 +5,16 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
+import { HostingDatabases } from './hosting-databases';
+import { HostingSsl } from './hosting-ssl';
 import { HOSTING_STATUS, type HostingAccount, HostingApi, type PanelOverview, type PanelUsageKey } from './hosting.api';
+
+type Tab = 'overview' | 'databases' | 'ssl';
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'databases', label: 'Databases' },
+  { key: 'ssl', label: 'SSL / HTTPS' },
+];
 
 const USAGE_LABEL: Record<PanelUsageKey, string> = {
   sites: 'Websites', databases: 'Databases', mailboxes: 'Email accounts', emailDomains: 'Email domains',
@@ -18,7 +27,7 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
  */
 @Component({
   selector: 'ci-hosting-manage',
-  imports: [DatePipe, DecimalPipe, RouterLink, Icon, PageHead],
+  imports: [DatePipe, DecimalPipe, RouterLink, Icon, PageHead, HostingDatabases, HostingSsl],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .back { display: inline-block; margin-bottom: var(--space-3); font-size: 14px; }
@@ -35,12 +44,20 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
     .muted { color: var(--color-text-secondary); font-size: 14px; margin: 0; }
     .usage td:last-child { text-align: right; white-space: nowrap; }
     .links { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+    .tabs { margin-bottom: var(--space-4); }
   `,
   template: `
     <a class="back" [routerLink]="auth.link('/hosting')"><ci-icon name="chevron-left" [size]="14" /> Hosting</a>
     <ci-page-head [title]="account()?.primaryDomain ?? 'Hosting'" [sub]="account() ? account()!.plan.name + ' · ' + status().label : ''">
-      <button type="button" class="cf-btn cf-btn-secondary" [disabled]="loading()" (click)="load()"><ci-icon name="refresh" [size]="16" />Refresh</button>
+      @if (tab() === 'overview') { <button type="button" class="cf-btn cf-btn-secondary" [disabled]="loading()" (click)="load()"><ci-icon name="refresh" [size]="16" />Refresh</button> }
     </ci-page-head>
+    @if (overview()) {
+      <div class="cf-tabs tabs" role="tablist" aria-label="Manage hosting">
+        @for (t of tabs; track t.key) {
+          <button type="button" role="tab" class="cf-tab" [attr.aria-selected]="tab() === t.key" (click)="tab.set(t.key)">{{ t.label }}</button>
+        }
+      </div>
+    }
     @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
 
     @if (loading() && !overview()) {
@@ -48,6 +65,9 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
     }
 
     @if (overview(); as o) {
+      @if (tab() === 'databases') { <ci-hosting-databases [accountId]="account()!.id" [prefix]="o.username + '_'" /> }
+      @if (tab() === 'ssl') { <ci-hosting-ssl [accountId]="account()!.id" /> }
+      @if (tab() === 'overview') {
       <div class="grid">
         <section class="cf-card" aria-labelledby="web-h">
           <h2 id="web-h" class="ts-heading-5"><ci-icon name="globe" [size]="20" />Website</h2>
@@ -101,6 +121,7 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
         </section>
       </div>
       <p class="muted" style="margin-top: var(--space-4)">Read from your server {{ readAt() | date: 'h:mm a' }}.</p>
+      }
     }
   `,
 })
@@ -108,6 +129,8 @@ export class HostingManagePage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(HostingApi);
   readonly id = input.required<string>();
+  protected readonly tabs = TABS;
+  protected readonly tab = signal<Tab>('overview');
   protected readonly account = signal<HostingAccount | null>(null);
   protected readonly overview = signal<PanelOverview | null>(null);
   protected readonly loading = signal(true);
