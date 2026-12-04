@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -59,4 +59,40 @@ export class UpdateMailboxDto {
   @IsOptional() @IsArray() @ArrayMaxSize(20) @Transform(({ value }) => (Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)) : value)) @Matches(MAILBOX_RE, { each: true, ...MAILBOX }) aliases?: string[];
   @ApiPropertyOptional({ type: [String], description: 'Addresses every message is also sent to.' })
   @IsOptional() @IsArray() @ArrayMaxSize(10) @Transform(({ value }) => (Array.isArray(value) ? value.map((v) => (typeof v === 'string' ? v.trim().toLowerCase() : v)) : value)) @IsEmail({}, { each: true, message: 'Each forwarding address must be an email address.' }) forwards?: string[];
+}
+
+/** A path inside the hosting account's home folder; "" is the home folder. The panel checks it again. */
+export class PanelPathQuery {
+  @ApiPropertyOptional({ example: 'www/example.com' }) @IsOptional() @IsString() @MaxLength(1024) path?: string;
+}
+
+export class PanelFileContentDto {
+  @ApiProperty() @IsString() @Length(1, 1024) path!: string;
+  @ApiProperty({ description: 'The whole text of the file, at most 512 KB.' }) @IsString() @MaxLength(524_288) content!: string;
+}
+
+export class PanelNewFolderDto {
+  @ApiProperty({ description: 'The folder to make it in.' }) @IsString() @MaxLength(1024) folder!: string;
+  @ApiProperty() @Transform(trim) @IsString() @Length(1, 255) name!: string;
+}
+
+export class PanelDeleteFilesDto {
+  @ApiProperty({ type: [String] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsString({ each: true }) @MaxLength(1024, { each: true }) paths!: string[];
+}
+
+export class PanelRenameDto {
+  @ApiProperty() @IsString() @Length(1, 1024) path!: string;
+  @ApiProperty() @Transform(trim) @IsString() @Length(1, 255) name!: string;
+}
+
+export const FTP_KINDS = ['ftp', 'sftp'] as const;
+
+export class CreateFtpAccountDto {
+  @ApiProperty({ enum: FTP_KINDS }) @IsIn(FTP_KINDS) kind!: (typeof FTP_KINDS)[number];
+  @ApiProperty({ example: 'designer' }) @Transform(lower) @IsString() @Matches(/^[a-z0-9_]{1,16}$/, PANEL_NAME) name!: string;
+  @ApiProperty({ description: 'Its folder, inside the home folder.' }) @IsString() @MaxLength(1024) folder!: string;
+}
+
+export class PhpSettingsDto {
+  @ApiProperty({ example: { memory_limit: '256M' } }) @IsObject() settings!: Record<string, string>;
 }

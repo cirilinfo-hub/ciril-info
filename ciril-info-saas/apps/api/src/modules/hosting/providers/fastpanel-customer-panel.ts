@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { resolve4 } from 'node:dns/promises';
-import { type CustomerPanel, MAILBOX_LOGIN_RE, type MailboxChange, PANEL_NAME_RE, type PanelDatabase, type PanelEmail, type PanelMailbox, type PanelOverview, type PanelSecret, type PanelSsl, type PanelUsage } from './customer-panel.js';
+import { type CustomerPanel, MAILBOX_LOGIN_RE, type MailboxChange, PANEL_EDIT_MAX_BYTES, PANEL_FILE_MAX_BYTES, PANEL_NAME_RE, PHP_SETTINGS, type PanelDatabase, type PanelEmail, type PanelFile, type PanelFtpAccount, type PanelMailbox, type PanelPhp, type PhpSetting, type PanelOverview, type PanelSecret, type PanelSsl, type PanelUsage } from './customer-panel.js';
 import { ProvisioningError } from './hosting-provider.js';
 
 /** One FASTPANEL API call made as the customer's own panel user. */
@@ -38,6 +38,23 @@ interface FpSiteRow {
   main_backend?: { handler?: string; handler_version?: string } | null;
 }
 
+/** A call with raw bytes in or out (file uploads and downloads), as the customer. */
+export type FpRawCall = (method: 'GET' | 'POST', path: string, body: Buffer, contentType: string, maxBody: number) => Promise<Buffer>;
+
+interface FpFileRow { name: string; dir: boolean; size: number | null; date?: string; perms?: string; realpath?: string }
+interface FpFtpRow { id: number; name: string; home_dir: string; enabled?: boolean; action?: string | null }
+interface FpPhpParam { name: string; value: string; global_value?: string }
+
+/** The range each changeable PHP setting may take. */
+const PHP_RULES: Record<PhpSetting, (v: string) => boolean> = {
+  memory_limit: (v) => megabytes(v, 64, 2048),
+  upload_max_filesize: (v) => megabytes(v, 1, 1024),
+  post_max_size: (v) => megabytes(v, 1, 1024),
+  max_execution_time: (v) => whole(v, 10, 600),
+  max_input_vars: (v) => whole(v, 1000, 100_000),
+  display_errors: (v) => v === 'on' || v === 'off',
+};
+
 /** FASTPANEL's names for what a plan limits → ours. */
 const USAGE: [PanelUsage['key'], string][] = [
   ['sites', 'sites'], ['databases', 'databases'], ['mailboxes', 'boxes'], ['emailDomains', 'email_domains'],
@@ -52,7 +69,7 @@ const USAGE: [PanelUsage['key'], string][] = [
 export class FastpanelCustomerPanel implements CustomerPanel {
   constructor(
     private readonly call: FpCall,
-    private readonly opts: { domain: string; panelUrl: string; resolve?: (host: string) => Promise<string[]> },
+    private readonly opts: { domain: string; panelUrl: string; resolve?: (host: string) => Promise<string[]>; raw?: FpRawCall },
   ) {}
 
   async overview(): Promise<PanelOverview> {
@@ -279,6 +296,162 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     return records;
   }
 
+  // ─── Files: every path is inside the account's home folder; FASTPANEL refuses anything outside it as well. ───
+
+  async listFiles(path: string): Promise<{ path: string; entries: PanelFile[] }> {
+    const me = await this.me();
+    const rel = cleanPath(path);
+    const q = new URLSearchParams({ mode: 'list', offset: '0', limit: '2000', user: String(me.id), path: this.abs(me, rel), order: 'asc', sortBy: 'name' });
+    const rows = ((await this.call('GET', `/api/files?${q}`)).data as FpFileRow[] | null) ?? [];
+    const entries = rows
+      .map((r) => ({ name: r.name, dir: r.dir, size: r.dir ? null : (r.size ?? 0), modified: r.date ?? null, perms: r.perms ?? '' }))
+      .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+    return { path: rel, entries };
+  }
+
+  async readFile(path: string): Promise<string> {
+    const me = await this.me();
+    const rel = cleanPath(path);
+    if (!rel) throw refusal('Choose a file to open.');
+    const q = new URLSearchParams({ user: String(me.id), path: this.abs(me, rel) });
+    // FASTPANEL sends the file as base64 text.
+    const raw = await this.rawCall()('GET', `/api/files/open?${q}`, Buffer.alloc(0), 'application/json', Math.ceil((PANEL_EDIT_MAX_BYTES * 4) / 3) + 16)
+      .catch((e: unknown) => {
+        if (e instanceof ProvisioningError && e.message.includes('too large')) throw refusal('This file is too large for the editor (over 512 KB). Download it, or use FTP or SFTP.');
+        throw e;
+      });
+    const bytes = Buffer.from(raw.toString('utf8').trim(), 'base64');
+    if (bytes.includes(0)) throw refusal('This is not a text file, so it cannot be edited here. Download it instead.');
+    return bytes.toString('utf8');
+  }
+
+  async writeFile(path: string, content: string): Promise<void> {
+    const rel = cleanPath(path);
+    const at = rel.lastIndexOf('/');
+    const bytes = Buffer.from(content, 'utf8');
+    if (bytes.length > PANEL_EDIT_MAX_BYTES) throw refusal('That is too much text for the editor (over 512 KB).');
+    await this.uploadFile(at < 0 ? '' : rel.slice(0, at), rel.slice(at + 1), bytes);
+  }
+
+  async uploadFile(folder: string, name: string, bytes: Buffer): Promise<void> {
+    const me = await this.me();
+    const dir = this.abs(me, cleanPath(folder));
+    const file = fileName(name);
+    if (bytes.length > PANEL_FILE_MAX_BYTES) throw refusal('Files over 20 MB cannot be uploaded here. Use FTP or SFTP.');
+    const { body, contentType } = multipart(file, bytes, dir);
+    const q = new URLSearchParams({ user: String(me.id), file, path: dir });
+    await this.rawCall()('POST', `/api/files/upload?${q}`, body, contentType, 64 * 1024);
+  }
+
+  async downloadFile(path: string): Promise<{ name: string; bytes: Buffer }> {
+    const me = await this.me();
+    const rel = cleanPath(path);
+    if (!rel) throw refusal('Choose a file to download.');
+    const q = new URLSearchParams({ user: String(me.id), path: this.abs(me, rel) });
+    const bytes = await this.rawCall()('GET', `/api/files/download?${q}`, Buffer.alloc(0), 'application/json', PANEL_FILE_MAX_BYTES)
+      .catch((e: unknown) => {
+        if (e instanceof ProvisioningError && e.message.includes('too large')) throw refusal('Files over 20 MB cannot be downloaded here. Use FTP or SFTP.');
+        throw e;
+      });
+    return { name: rel.slice(rel.lastIndexOf('/') + 1), bytes };
+  }
+
+  async createFolder(folder: string, name: string): Promise<void> {
+    const me = await this.me();
+    await this.call('POST', `/api/folder/new?user=${me.id}`, { folder: { name: fileName(name), path: this.abs(me, cleanPath(folder)) } });
+  }
+
+  async deleteFiles(paths: string[]): Promise<void> {
+    const me = await this.me();
+    const rels = paths.map(cleanPath);
+    if (!rels.length || rels.some((r) => !r)) throw refusal('Choose the files or folders to delete.');
+    await this.call('POST', `/api/files/batch?user=${me.id}`, { files: rels.map((r) => ({ path: this.abs(me, r) })) });
+  }
+
+  async renameFile(path: string, newName: string): Promise<void> {
+    const me = await this.me();
+    const rel = cleanPath(path);
+    if (!rel) throw refusal('Choose a file or folder to rename.');
+    const at = rel.lastIndexOf('/');
+    const target = (at < 0 ? '' : `${rel.slice(0, at)}/`) + fileName(newName);
+    await this.call('POST', `/api/files/move?user=${me.id}`, { move: { source: this.abs(me, rel), target: this.abs(me, target) } });
+  }
+
+  private abs(me: FpMe, rel: string): string {
+    return rel ? `${me.home_dir}/${rel}` : me.home_dir;
+  }
+
+  private rawCall(): FpRawCall {
+    if (!this.opts.raw) throw new ProvisioningError('File transfer is not available for this server.', false);
+    return this.opts.raw;
+  }
+
+  // ─── FTP and SFTP ───
+
+  async ftpAccounts(): Promise<PanelFtpAccount[]> {
+    const me = await this.me();
+    const ftp = ((await this.call('GET', '/api/ftp/accounts')).data as FpFtpRow[] | null) ?? [];
+    const sftp = ((await this.call('GET', '/api/sftp/accounts')).data as FpFtpRow[] | null) ?? [];
+    const view = (kind: 'ftp' | 'sftp') => (a: FpFtpRow): PanelFtpAccount => ({
+      id: a.id, kind, login: a.name, folder: a.home_dir === me.home_dir ? '' : a.home_dir.replace(`${me.home_dir}/`, ''), enabled: a.enabled ?? true, busy: Boolean(a.action),
+    });
+    return [...ftp.map(view('ftp')), ...sftp.map(view('sftp'))];
+  }
+
+  async createFtpAccount(kind: 'ftp' | 'sftp', name: string, folder: string): Promise<PanelSecret> {
+    const me = await this.me();
+    const login = this.prefixed(me, name);
+    const password = newPassword();
+    const home = this.abs(me, cleanPath(folder));
+    if (kind === 'ftp') await this.call('POST', '/api/ftp/accounts', { name: login, password, home_dir: home }, { secret: password });
+    // SFTP accounts must name the panel user they belong to.
+    else await this.call('POST', '/api/sftp/accounts', { name: login, password, home_dir: home, enabled: true, user: me.id }, { secret: password });
+    return { login, password };
+  }
+
+  async resetFtpPassword(kind: 'ftp' | 'sftp', id: number): Promise<PanelSecret> {
+    const a = await this.ownFtp(kind, id);
+    const password = newPassword();
+    await this.call('PUT', `/api/${kind}/${a.id}/accounts`, { password }, { secret: password });
+    return { login: a.login, password };
+  }
+
+  async deleteFtpAccount(kind: 'ftp' | 'sftp', id: number): Promise<void> {
+    const a = await this.ownFtp(kind, id);
+    await this.call('DELETE', `/api/${kind}/${a.id}/accounts`, undefined, { allowNotFound: true });
+  }
+
+  private async ownFtp(kind: 'ftp' | 'sftp', id: number): Promise<PanelFtpAccount> {
+    const a = (await this.ftpAccounts()).find((x) => x.kind === kind && x.id === id);
+    if (!a) throw notFound(`That ${kind.toUpperCase()} account was not found in this hosting account.`);
+    return a;
+  }
+
+  // ─── PHP ───
+
+  async php(): Promise<PanelPhp> {
+    const site = await this.requireSite();
+    const params = ((await this.call('GET', `/api/sites/${site.id}/phpconfig`)).data as FpPhpParam[] | null) ?? [];
+    const settings = PHP_SETTINGS.map((name) => {
+      const p = params.find((x) => x.name === name);
+      return { name, value: p?.value ?? '', serverDefault: p?.global_value ?? '' };
+    });
+    return { version: phpVersion(site.main_backend?.handler_version), settings };
+  }
+
+  async setPhpSettings(values: Partial<Record<PhpSetting, string>>): Promise<void> {
+    const parameters: { name: string; value: string }[] = [];
+    for (const [name, raw] of Object.entries(values) as [PhpSetting, string | undefined][]) {
+      if (raw === undefined) continue;
+      const value = raw.trim().toLowerCase().replace(/m$/, 'M');
+      if (!PHP_SETTINGS.includes(name) || !PHP_RULES[name](value)) throw refusal(`${name} cannot be set to "${raw}".`);
+      parameters.push({ name, value });
+    }
+    if (!parameters.length) return;
+    const site = await this.requireSite();
+    await this.call('PUT', `/api/sites/${site.id}/phpconfig`, { parameters });
+  }
+
   private async requireSite(): Promise<FpSiteRow> {
     const site = await this.site();
     if (!site) throw new ProvisioningError(`The website ${this.opts.domain} is missing on the server.`, false);
@@ -330,6 +503,41 @@ function forwardAddress(address: string): string {
   const a = address.trim().toLowerCase();
   if (!/^[^\s@]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(a) || a.length > 254) throw refusal(`"${address}" is not an email address.`);
   return a;
+}
+
+/** A path inside the home folder, cleaned: no "..", no backslashes; "" for the home folder itself. */
+function cleanPath(p: string): string {
+  if (p.length > 1024 || /[\0\\]/.test(p)) throw refusal('That path cannot be used.');
+  const parts = p.split('/').filter((x) => x && x !== '.');
+  if (parts.some((x) => x === '..')) throw refusal('That path cannot be used.');
+  return parts.join('/');
+}
+
+function fileName(n: string): string {
+  const t = n.trim();
+  if (!t || t === '.' || t === '..' || t.length > 255 || /[/\0\\]/.test(t)) throw refusal(`"${n}" cannot be used as a name.`);
+  return t;
+}
+
+/** One file as multipart/form-data, the way FASTPANEL's own uploader sends it. */
+function multipart(name: string, bytes: Buffer, dir: string): { body: Buffer; contentType: string } {
+  const boundary = `----cirilinfo${randomBytes(12).toString('hex')}`;
+  const safe = name.replace(/["\r\n]/g, '_');
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${safe}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+    bytes,
+    Buffer.from(`\r\n--${boundary}\r\nContent-Disposition: form-data; name="path"\r\n\r\n${dir}\r\n--${boundary}--\r\n`),
+  ]);
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+function megabytes(v: string, min: number, max: number): boolean {
+  const m = /^(\d{1,5})M$/.exec(v);
+  return Boolean(m) && Number(m![1]) >= min && Number(m![1]) <= max;
+}
+
+function whole(v: string, min: number, max: number): boolean {
+  return /^\d{1,6}$/.test(v) && Number(v) >= min && Number(v) <= max;
 }
 
 /** A refusal the customer can act on: shown to them as it is. */

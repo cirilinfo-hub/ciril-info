@@ -1,10 +1,14 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Param, ParseIntPipe, ParseUUIDPipe, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { attachmentDisposition } from '../support/attachments.js';
+import { PANEL_FILE_MAX_BYTES } from './providers/customer-panel.js';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { AdminHostingService } from './admin-hosting.service.js';
-import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateMailboxDto, PanelNameDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
+import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateFtpAccountDto, CreateMailboxDto, FTP_KINDS, PanelDeleteFilesDto, PanelFileContentDto, PanelNameDto, PanelNewFolderDto, PanelPathQuery, PanelRenameDto, PhpSettingsDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
 import { HostingPanelService } from './hosting-panel.service.js';
 import { HostingService } from './hosting.service.js';
 
@@ -12,6 +16,12 @@ const uuid = new ParseUUIDPipe({ version: '4' });
 const int = new ParseIntPipe();
 /** Changes on the server: a steady pace for a person, too slow for a script hammering the panel. */
 const PANEL_WRITE = { default: { limit: 20, ttl: 60_000 } };
+
+/** "ftp" or "sftp" from the URL. */
+function ftpKind(k: string): 'ftp' | 'sftp' {
+  if (!(FTP_KINDS as readonly string[]).includes(k)) throw new BadRequestException({ code: 'FTP_KIND', message: 'Use ftp or sftp.' });
+  return k as 'ftp' | 'sftp';
+}
 
 /** Customer portal: the organisation's hosting. */
 @ApiTags('hosting')
@@ -96,6 +106,70 @@ export class HostingController {
 
   @Delete(':id/panel/mailboxes/:mailboxId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
   deleteMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @ReqMeta() meta: RequestMeta) { return this.panel.deleteMailbox(ctx, id, mailboxId, meta); }
+
+  // ─── Files (paths inside the account's home folder) ───
+
+  @Get(':id/panel/files') @RequireTenant('services:read') @Header('Cache-Control', 'no-store')
+  listFiles(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Query() q: PanelPathQuery) { return this.panel.listFiles(ctx, id, q.path ?? ''); }
+
+  /** A text file's contents, for the editor (at most 512 KB). */
+  @Get(':id/panel/files/content') @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  readFile(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Query() q: PanelPathQuery) { return this.panel.readFile(ctx, id, q.path ?? ''); }
+
+  @Put(':id/panel/files/content') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  writeFile(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelFileContentDto, @ReqMeta() meta: RequestMeta) { return this.panel.writeFile(ctx, id, dto.path, dto.content, meta); }
+
+  /** One file (at most 20 MB) into a folder; a file of the same name is replaced. */
+  @Post(':id/panel/files/upload') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PANEL_FILE_MAX_BYTES + 1, files: 1, fields: 2 } }))
+  async uploadFile(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @UploadedFile() file: { buffer?: Buffer; originalname?: string; size?: number } | undefined, @Body('folder') folder: string | undefined, @ReqMeta() meta: RequestMeta) {
+    if (!file?.buffer || !file.originalname) throw new BadRequestException({ code: 'NO_FILE', message: 'Choose a file to upload.' });
+    if (file.buffer.length > PANEL_FILE_MAX_BYTES) throw new BadRequestException({ code: 'FILE_TOO_LARGE', message: 'Files over 20 MB cannot be uploaded here. Use FTP or SFTP.' });
+    await this.panel.uploadFile(ctx, id, typeof folder === 'string' ? folder : '', Buffer.from(file.originalname, 'latin1').toString('utf8'), file.buffer, meta);
+  }
+
+  /** The file as a download (at most 20 MB), never shown in the browser. */
+  @Get(':id/panel/files/download') @Throttle({ default: { limit: 30, ttl: 60_000 } }) @RequireTenant('services:manage')
+  async downloadFile(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Query() q: PanelPathQuery, @Res({ passthrough: true }) res: Response) {
+    const f = await this.panel.downloadFile(ctx, id, q.path ?? '');
+    res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(f.bytes.length), 'Content-Disposition': attachmentDisposition(f.name), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store' });
+    return new StreamableFile(f.bytes);
+  }
+
+  @Post(':id/panel/files/folders') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  createFolder(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelNewFolderDto, @ReqMeta() meta: RequestMeta) { return this.panel.createFolder(ctx, id, dto.folder, dto.name, meta); }
+
+  @Post(':id/panel/files/delete') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  deleteFiles(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelDeleteFilesDto, @ReqMeta() meta: RequestMeta) { return this.panel.deleteFiles(ctx, id, dto.paths, meta); }
+
+  @Post(':id/panel/files/rename') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  renameFile(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelRenameDto, @ReqMeta() meta: RequestMeta) { return this.panel.renameFile(ctx, id, dto.path, dto.name, meta); }
+
+  // ─── FTP and SFTP ───
+
+  @Get(':id/panel/ftp') @RequireTenant('services:read') @Header('Cache-Control', 'no-store')
+  ftpAccounts(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.ftpAccounts(ctx, id); }
+
+  @Post(':id/panel/ftp') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  createFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: CreateFtpAccountDto, @ReqMeta() meta: RequestMeta) { return this.panel.createFtpAccount(ctx, id, dto.kind, dto.name, dto.folder, meta); }
+
+  @Post(':id/panel/ftp/:kind/:ftpId/password') @HttpCode(200) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  resetFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('kind') kind: string, @Param('ftpId', int) ftpId: number, @ReqMeta() meta: RequestMeta) {
+    return this.panel.resetFtpPassword(ctx, id, ftpKind(kind), ftpId, meta);
+  }
+
+  @Delete(':id/panel/ftp/:kind/:ftpId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  deleteFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('kind') kind: string, @Param('ftpId', int) ftpId: number, @ReqMeta() meta: RequestMeta) {
+    return this.panel.deleteFtpAccount(ctx, id, ftpKind(kind), ftpId, meta);
+  }
+
+  // ─── PHP ───
+
+  @Get(':id/panel/php') @RequireTenant('services:read') @Header('Cache-Control', 'no-store')
+  php(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.php(ctx, id); }
+
+  @Put(':id/panel/php') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
+  setPhp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PhpSettingsDto, @ReqMeta() meta: RequestMeta) { return this.panel.setPhpSettings(ctx, id, dto.settings, meta); }
 }
 
 /** Admin portal: every hosting account. */

@@ -47,6 +47,9 @@ export class FakeFastpanel {
     this.pending = new Map();
     this.diskUsed = new Map();
     this.databases = new Map();
+    this.files = new Map();
+    this.ftp = new Map();
+    this.php = new Map();
     this.mailDomains = new Map();
     this.mailboxes = new Map();
     this.issuing = new Map();
@@ -70,8 +73,10 @@ export class FakeFastpanel {
   }
 
   private async route(req: IncomingMessage, res: ServerResponse) {
-    let raw = '';
-    for await (const c of req) raw += c;
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const rawBytes = Buffer.concat(chunks);
+    const raw = rawBytes.toString('utf8');
     const send = (status: number, body?: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(body === undefined ? '' : JSON.stringify(body));
@@ -87,12 +92,13 @@ export class FakeFastpanel {
     }
     const url = new URL(req.url ?? '/', 'http://x');
     const path = url.pathname;
-    const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
+    const isJson = !(req.headers['content-type'] ?? '').startsWith('multipart/');
+    const body = raw && isJson ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
     this.calls.push({ method: req.method ?? '', path: path + url.search, body });
     const ok = (data: unknown, status = 200) => send(status, { data });
     let m: RegExpExecArray | null;
 
-    if (actor) return this.asCustomer(actor, req.method ?? '', path, url, body, ok, send);
+    if (actor) return this.asCustomer(actor, req.method ?? '', path, url, body, ok, send, res, rawBytes, req.headers['content-type'] ?? '');
     if (req.method === 'GET' && path === '/api/switch') {
       const u = this.user(url.searchParams.get('_switch_user') ?? '');
       return u ? send(200, { token: `as:${u.id}` }) : send(404, { errors: 'User not found' });
@@ -157,6 +163,11 @@ export class FakeFastpanel {
   diskUsed = new Map<number, number>();
 
   databases = new Map<number, FpDbRow>();
+  /** Files by absolute path; a folder is stored as null. */
+  files = new Map<string, Buffer | null>();
+  ftp = new Map<number, { id: number; kind: 'ftp' | 'sftp'; ownerId: number; name: string; password: string; home: string }>();
+  php = new Map<number, Record<string, string>>();
+  private nextFtp = 1;
   mailDomains = new Map<number, FpMailDomainRow>();
   mailboxes = new Map<number, FpMailboxRow>();
   private nextMailDomain = 1;
@@ -168,7 +179,7 @@ export class FakeFastpanel {
   private nextDbUser = 1;
 
   /** Calls made with a customer's own token: FASTPANEL shows them only what they own. */
-  private asCustomer(u: FpUserRow, method: string, path: string, url: URL, body: Record<string, unknown> | undefined, ok: (d: unknown, s?: number) => void, send: (s: number, b?: unknown) => void) {
+  private asCustomer(u: FpUserRow, method: string, path: string, url: URL, body: Record<string, unknown> | undefined, ok: (d: unknown, s?: number) => void, send: (s: number, b?: unknown) => void, res: ServerResponse, rawBytes: Buffer, contentType: string) {
     let m: RegExpExecArray | null;
     const home = `/var/www/${u.username}/data`;
     const mine = [...this.sites.values()].filter((s) => s.ownerId === u.id);
@@ -259,6 +270,100 @@ export class FakeFastpanel {
       if (method === 'DELETE') {
         this.mailboxes.delete(b.id);
         return ok({ id: b.id, action: 'DELETING' });
+      }
+    }
+    // ─── Files: only inside the home folder ───
+    const inside = (p: string) => p === home || p.startsWith(`${home}/`);
+    const outside = () => send(400, { errors: 'access outside the home directory is denied' });
+    if (path === '/api/files' && method === 'GET') {
+      const p = url.searchParams.get('path') ?? '';
+      if (!p) return send(400, { errors: { path: 'path is a required field' } });
+      if (!inside(p)) return outside();
+      const kids = [...this.files.entries()].filter(([k]) => k.startsWith(`${p}/`) && !k.slice(p.length + 1).includes('/'));
+      return ok(kids.map(([k, v]) => ({ name: k.slice(p.length + 1), dir: v === null, size: v === null ? null : v.length, date: '2026-12-04T10:00:00Z', perms: v === null ? '755' : '644', realpath: k })));
+    }
+    if (path === '/api/files/open' && method === 'GET') {
+      const p = url.searchParams.get('path') ?? '';
+      if (!inside(p)) return outside();
+      const f = this.files.get(p);
+      if (!f) return send(400, { errors: `Path '${p}' not exists\n` });
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      return res.end(f.toString('base64'));
+    }
+    if (path === '/api/files/download' && method === 'GET') {
+      const p = url.searchParams.get('path') ?? '';
+      if (!inside(p)) return outside();
+      const f = this.files.get(p);
+      if (!f) return send(400, { errors: `Path '${p}' not exists\n` });
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      return res.end(f);
+    }
+    if (path === '/api/files/upload' && method === 'POST') {
+      const dir = url.searchParams.get('path') ?? '';
+      const name = url.searchParams.get('file') ?? '';
+      if (!inside(dir)) return outside();
+      const boundary = /boundary=(.+)$/.exec(contentType)?.[1];
+      if (!boundary) return send(400, { error: 'bad request' });
+      const text = rawBytes.toString('latin1');
+      const start = text.indexOf('\r\n\r\n', text.indexOf('name="file"')) + 4;
+      const end = text.indexOf(`\r\n--${boundary}`, start);
+      this.files.set(`${dir}/${name}`, Buffer.from(text.slice(start, end), 'latin1'));
+      return send(200, {});
+    }
+    if (path === '/api/folder/new' && method === 'POST') {
+      const f = (body as { folder?: { name?: string; path?: string } }).folder;
+      if (!f?.name || !f.path) return send(400, { error: 'bad request' });
+      if (!inside(f.path)) return outside();
+      this.files.set(`${f.path}/${f.name}`, null);
+      return send(200, '');
+    }
+    if (path === '/api/files/batch' && method === 'POST') {
+      const list = (body as { files: { path: string }[] }).files;
+      if (list.some((f) => !inside(f.path) || f.path === home)) return outside();
+      for (const f of list) for (const k of [...this.files.keys()]) if (k === f.path || k.startsWith(`${f.path}/`)) this.files.delete(k);
+      return send(200, {});
+    }
+    if (path === '/api/files/move' && method === 'POST') {
+      const mv = (body as { move: { source: string; target: string } }).move;
+      if (!inside(mv.source) || !inside(mv.target)) return outside();
+      for (const [k, v] of [...this.files.entries()]) {
+        if (k === mv.source || k.startsWith(`${mv.source}/`)) {
+          this.files.delete(k);
+          this.files.set(mv.target + k.slice(mv.source.length), v);
+        }
+      }
+      return send(200, '');
+    }
+    // ─── FTP / SFTP ───
+    if ((path === '/api/ftp/accounts' || path === '/api/sftp/accounts')) {
+      const kind = path.startsWith('/api/ftp') ? 'ftp' as const : 'sftp' as const;
+      if (method === 'GET') return ok([...this.ftp.values()].filter((a) => a.kind === kind && a.ownerId === u.id).map((a) => ({ id: a.id, name: a.name, home_dir: a.home, enabled: true, action: null })));
+      if (method === 'POST') {
+        const b = body as { name: string; password: string; home_dir: string; user?: number };
+        if (!inside(b.home_dir)) return outside();
+        if (kind === 'sftp' && !b.user) return send(400, { errors: 'user must be specified for SFTP account' });
+        const a = { id: this.nextFtp++, kind, ownerId: u.id, name: b.name, password: b.password, home: b.home_dir };
+        this.ftp.set(a.id, a);
+        return ok({ id: a.id, name: a.name, action: 'CREATING' });
+      }
+    }
+    if ((m = /^\/api\/(ftp|sftp)\/(\d+)\/accounts$/.exec(path))) {
+      const a = this.ftp.get(Number(m[2]));
+      if (!a || a.kind !== m[1] || a.ownerId !== u.id) return send(404, { errors: 'record not found' });
+      if (method === 'PUT') { a.password = (body as { password: string }).password; return ok({ id: a.id, action: 'UPDATING' }); }
+      if (method === 'DELETE') { this.ftp.delete(a.id); return ok({ id: a.id, action: 'DELETING' }); }
+    }
+    // ─── PHP settings ───
+    if ((m = /^\/api\/sites\/(\d+)\/phpconfig$/.exec(path))) {
+      const site = mine.find((x) => x.id === Number(m![1]));
+      if (!site) return send(404, { errors: 'record not found' });
+      const defaults: Record<string, string> = { memory_limit: '128M', upload_max_filesize: '100M', post_max_size: '100M', max_execution_time: '120', max_input_vars: '10000', display_errors: 'off', 'assert.active': '1' };
+      const mineP = this.php.get(site.id) ?? {};
+      if (method === 'GET') return ok(Object.entries(defaults).map(([name, g]) => ({ name, value: mineP[name] ?? g, global_value: g, redefined: name in mineP })));
+      if (method === 'PUT') {
+        for (const p of (body as { parameters: { name: string; value: string }[] }).parameters) mineP[p.name] = p.value;
+        this.php.set(site.id, mineP);
+        return ok([]);
       }
     }
     if (method === 'GET' && path === '/api/certificates') {

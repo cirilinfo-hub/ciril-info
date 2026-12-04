@@ -95,6 +95,39 @@ export interface MailboxChange {
   forwards?: string[];
 }
 
+/** A file or folder in the account, by its path inside the account's home folder ("" is the home folder). */
+export interface PanelFile {
+  name: string;
+  dir: boolean;
+  size: number | null;
+  modified: string | null;
+  perms: string;
+}
+
+export interface PanelFtpAccount {
+  id: number;
+  kind: 'ftp' | 'sftp';
+  login: string;
+  /** Its folder, inside the account's home folder. */
+  folder: string;
+  enabled: boolean;
+  busy: boolean;
+}
+
+/** PHP settings customers may change, each checked against a safe range. */
+export const PHP_SETTINGS = ['memory_limit', 'upload_max_filesize', 'post_max_size', 'max_execution_time', 'max_input_vars', 'display_errors'] as const;
+export type PhpSetting = (typeof PHP_SETTINGS)[number];
+
+export interface PanelPhp {
+  version: string | null;
+  settings: { name: PhpSetting; value: string; serverDefault: string }[];
+}
+
+/** Largest file read, saved, uploaded or downloaded through the client area; bigger ones go by FTP or SFTP. */
+export const PANEL_FILE_MAX_BYTES = 20 * 1024 * 1024;
+/** Largest file opened in the text editor (well under the 1 MB limit on request bodies, after JSON escaping). */
+export const PANEL_EDIT_MAX_BYTES = 512 * 1024;
+
 export interface CustomerPanel {
   overview(): Promise<PanelOverview>;
 
@@ -118,6 +151,24 @@ export interface CustomerPanel {
   resetMailboxPassword(id: number): Promise<PanelSecret>;
   updateMailbox(id: number, change: MailboxChange): Promise<void>;
   deleteMailbox(id: number): Promise<void>;
+
+  listFiles(path: string): Promise<{ path: string; entries: PanelFile[] }>;
+  readFile(path: string): Promise<string>;
+  writeFile(path: string, content: string): Promise<void>;
+  uploadFile(folder: string, name: string, bytes: Buffer): Promise<void>;
+  downloadFile(path: string): Promise<{ name: string; bytes: Buffer }>;
+  createFolder(folder: string, name: string): Promise<void>;
+  deleteFiles(paths: string[]): Promise<void>;
+  renameFile(path: string, newName: string): Promise<void>;
+
+  ftpAccounts(): Promise<PanelFtpAccount[]>;
+  /** `name` is the customer's part; the account's prefix is added. The folder is inside the home folder. */
+  createFtpAccount(kind: 'ftp' | 'sftp', name: string, folder: string): Promise<PanelSecret>;
+  resetFtpPassword(kind: 'ftp' | 'sftp', id: number): Promise<PanelSecret>;
+  deleteFtpAccount(kind: 'ftp' | 'sftp', id: number): Promise<void>;
+
+  php(): Promise<PanelPhp>;
+  setPhpSettings(values: Partial<Record<PhpSetting, string>>): Promise<void>;
 }
 
 /** The part of an email address before @, as a mailbox or alias name. */

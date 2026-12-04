@@ -154,7 +154,26 @@ export class FastpanelHostingProvider implements HostingProvider {
         throw e;
       }
     };
-    return new FastpanelCustomerPanel(call, { domain: req.domain, panelUrl: `https://${this.cfg.host}:${this.cfg.port}`, resolve: this.cfg.resolve });
+    /** A call with a raw body or reply (file uploads and downloads), as the customer. */
+    const raw = async (method: 'GET' | 'POST', path: string, body: Buffer, contentType: string, maxBody: number) => {
+      const r = await this.request(method, path, body, await this.switchToken(user.username), contentType, maxBody);
+      if (r.status === 401 || r.status === 403) {
+        this.asUser.delete(user.username);
+        throw new ProvisioningError('The hosting server asked us to sign in again. Please try once more.', true);
+      }
+      if (r.status === 429 || r.status >= 500) throw new ProvisioningError(`The FASTPANEL server is not available right now (HTTP ${r.status}).`, true);
+      if (r.status >= 400) {
+        let why = '';
+        try {
+          why = describe((JSON.parse(r.text) as { errors?: unknown }).errors);
+        } catch {
+          why = '';
+        }
+        throw new ProvisioningError(why || `FASTPANEL refused the request (HTTP ${r.status}).`, false);
+      }
+      return r.bytes;
+    };
+    return new FastpanelCustomerPanel(call, { domain: req.domain, panelUrl: `https://${this.cfg.host}:${this.cfg.port}`, resolve: this.cfg.resolve, raw });
   }
 
   /** A token for the customer's own panel user, made with the admin token. */
@@ -279,8 +298,11 @@ export class FastpanelHostingProvider implements HostingProvider {
     return { status, data: json.data ?? null };
   }
 
-  /** `token`: act as that panel user instead of the admin (a token from /api/switch). */
-  private request(method: string, path: string, body: string, token = this.cfg.token): Promise<{ status: number; text: string }> {
+  /**
+   * `token`: act as that panel user instead of the admin (a token from /api/switch). `body` is JSON text, or raw bytes with
+   * their `contentType` (file uploads). Replies over `maxBody` bytes are refused.
+   */
+  private request(method: string, path: string, body: string | Buffer, token = this.cfg.token, contentType = 'application/json', maxBody = MAX_BODY): Promise<{ status: number; text: string; bytes: Buffer }> {
     const useTls = this.cfg.tls !== 'off';
     const lib = useTls ? https : http;
     return new Promise((resolve, reject) => {
@@ -290,7 +312,7 @@ export class FastpanelHostingProvider implements HostingProvider {
           host: this.cfg.host, port: this.cfg.port, path, method, timeout: this.timeoutMs, agent: false,
           headers: {
             Authorization: `Bearer ${token}`, Accept: 'application/json',
-            ...(body ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {}),
+            ...(body.length ? { 'Content-Type': contentType, 'Content-Length': Buffer.byteLength(body) } : {}),
           },
           ...(useTls ? { rejectUnauthorized: this.cfg.tls === 'verify' } : {}),
         },
@@ -299,19 +321,23 @@ export class FastpanelHostingProvider implements HostingProvider {
           let size = 0;
           res.on('data', (c: Buffer) => {
             size += c.length;
-            if (size > MAX_BODY) return req.destroy(new Error('reply too large'));
+            if (size > maxBody) return req.destroy(Object.assign(new Error('reply too large'), { code: 'ETOOBIG' }));
             chunks.push(c);
           });
-          res.on('end', () => resolve({ status: res.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+          res.on('end', () => {
+            const bytes = Buffer.concat(chunks);
+            resolve({ status: res.statusCode ?? 0, text: bytes.toString('utf8'), bytes });
+          });
         },
       );
       req.on('timeout', () => req.destroy(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })));
       req.on('error', (e: NodeJS.ErrnoException) => {
         if (e.code && CERT_ERRORS.has(e.code)) reject(new ProvisioningError("The FASTPANEL server's security certificate could not be verified. Install a valid certificate for the panel, or set its TLS check to skip.", false));
+        else if (e.code === 'ETOOBIG') reject(new ProvisioningError('That file is too large to handle here. Use FTP or SFTP for big files.', false));
         else if (e.code === 'ETIMEDOUT') reject(new ProvisioningError('The FASTPANEL server did not answer in time.', true));
         else reject(new ProvisioningError(`The FASTPANEL server could not be reached (${e.code ?? e.message}).`, true));
       });
-      req.end(body || undefined);
+      req.end(body.length ? body : undefined);
     });
   }
 }

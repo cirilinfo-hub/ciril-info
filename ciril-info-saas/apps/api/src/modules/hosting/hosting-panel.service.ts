@@ -1,8 +1,8 @@
-import { ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { HostingGateway } from './hosting-gateway.js';
-import type { CustomerPanel, MailboxChange } from './providers/customer-panel.js';
+import { type CustomerPanel, type MailboxChange, PHP_SETTINGS, type PhpSetting } from './providers/customer-panel.js';
 import { ProvisioningError } from './providers/hosting-provider.js';
 
 /**
@@ -100,6 +100,73 @@ export class HostingPanelService {
   async deleteMailbox(ctx: TenantContext, id: string, mailboxId: number, meta: RequestMeta) {
     await this.run(ctx, id, (p) => p.deleteMailbox(mailboxId), true);
     await this.audit(ctx, id, 'hosting.mailbox_deleted', { mailboxId }, meta);
+  }
+
+  // ─── Files ───
+
+  listFiles(ctx: TenantContext, id: string, path: string) {
+    return this.run(ctx, id, (p) => p.listFiles(path), true);
+  }
+  async readFile(ctx: TenantContext, id: string, path: string) {
+    return { path, content: await this.run(ctx, id, (p) => p.readFile(path), true) };
+  }
+  async writeFile(ctx: TenantContext, id: string, path: string, content: string, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.writeFile(path, content), true);
+    await this.audit(ctx, id, 'hosting.file_saved', { path, bytes: Buffer.byteLength(content) }, meta);
+  }
+  async uploadFile(ctx: TenantContext, id: string, folder: string, name: string, bytes: Buffer, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.uploadFile(folder, name, bytes), true);
+    await this.audit(ctx, id, 'hosting.file_uploaded', { folder, name, bytes: bytes.length }, meta);
+  }
+  downloadFile(ctx: TenantContext, id: string, path: string) {
+    return this.run(ctx, id, (p) => p.downloadFile(path), true);
+  }
+  async createFolder(ctx: TenantContext, id: string, folder: string, name: string, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.createFolder(folder, name), true);
+    await this.audit(ctx, id, 'hosting.folder_created', { folder, name }, meta);
+  }
+  async deleteFiles(ctx: TenantContext, id: string, paths: string[], meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.deleteFiles(paths), true);
+    await this.audit(ctx, id, 'hosting.files_deleted', { paths }, meta);
+  }
+  async renameFile(ctx: TenantContext, id: string, path: string, name: string, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.renameFile(path, name), true);
+    await this.audit(ctx, id, 'hosting.file_renamed', { path, name }, meta);
+  }
+
+  // ─── FTP and SFTP ───
+
+  ftpAccounts(ctx: TenantContext, id: string) {
+    return this.run(ctx, id, (p) => p.ftpAccounts());
+  }
+  async createFtpAccount(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', name: string, folder: string, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.createFtpAccount(kind, name, folder), true);
+    await this.audit(ctx, id, 'hosting.ftp_created', { kind, login: r.login, folder }, meta);
+    return r;
+  }
+  async resetFtpPassword(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', ftpId: number, meta: RequestMeta) {
+    const r = await this.run(ctx, id, (p) => p.resetFtpPassword(kind, ftpId), true);
+    await this.audit(ctx, id, 'hosting.ftp_password_reset', { kind, login: r.login }, meta);
+    return r;
+  }
+  async deleteFtpAccount(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', ftpId: number, meta: RequestMeta) {
+    await this.run(ctx, id, (p) => p.deleteFtpAccount(kind, ftpId), true);
+    await this.audit(ctx, id, 'hosting.ftp_deleted', { kind, ftpId }, meta);
+  }
+
+  // ─── PHP ───
+
+  php(ctx: TenantContext, id: string) {
+    return this.run(ctx, id, (p) => p.php());
+  }
+  async setPhpSettings(ctx: TenantContext, id: string, settings: Record<string, string>, meta: RequestMeta) {
+    const values: Partial<Record<PhpSetting, string>> = {};
+    for (const [k, v] of Object.entries(settings)) {
+      if (!PHP_SETTINGS.includes(k as PhpSetting) || typeof v !== 'string') throw new BadRequestException({ code: 'PHP_SETTING_UNKNOWN', message: `${k} cannot be changed here.` });
+      values[k as PhpSetting] = v;
+    }
+    await this.run(ctx, id, (p) => p.setPhpSettings(values), true);
+    await this.audit(ctx, id, 'hosting.php_settings', values, meta);
   }
 
   private audit(ctx: TenantContext, accountId: string, action: string, metadata: Record<string, unknown>, meta: RequestMeta) {

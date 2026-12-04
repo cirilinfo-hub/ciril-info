@@ -7,15 +7,21 @@ import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { HostingDatabases } from './hosting-databases';
 import { HostingEmail } from './hosting-email';
+import { HostingFiles } from './hosting-files';
+import { HostingFtp } from './hosting-ftp';
+import { HostingPhp } from './hosting-php';
 import { HostingSsl } from './hosting-ssl';
 import { HOSTING_STATUS, type HostingAccount, HostingApi, type PanelOverview, type PanelUsageKey } from './hosting.api';
 
-type Tab = 'overview' | 'email' | 'databases' | 'ssl';
+type Tab = 'overview' | 'files' | 'email' | 'databases' | 'ssl' | 'ftp' | 'php';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
+  { key: 'files', label: 'Files' },
   { key: 'email', label: 'Email' },
   { key: 'databases', label: 'Databases' },
   { key: 'ssl', label: 'SSL / HTTPS' },
+  { key: 'ftp', label: 'FTP / SFTP' },
+  { key: 'php', label: 'PHP' },
 ];
 
 const USAGE_LABEL: Record<PanelUsageKey, string> = {
@@ -29,7 +35,7 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
  */
 @Component({
   selector: 'ci-hosting-manage',
-  imports: [DatePipe, DecimalPipe, RouterLink, Icon, PageHead, HostingDatabases, HostingEmail, HostingSsl],
+  imports: [DatePipe, DecimalPipe, RouterLink, Icon, PageHead, HostingDatabases, HostingEmail, HostingFiles, HostingFtp, HostingPhp, HostingSsl],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .back { display: inline-block; margin-bottom: var(--space-3); font-size: 14px; }
@@ -70,6 +76,9 @@ const USAGE_LABEL: Record<PanelUsageKey, string> = {
       @if (tab() === 'databases') { <ci-hosting-databases [accountId]="account()!.id" [prefix]="o.username + '_'" /> }
       @if (tab() === 'email') { <ci-hosting-email [accountId]="account()!.id" [webmail]="o.links.webmail" /> }
       @if (tab() === 'ssl') { <ci-hosting-ssl [accountId]="account()!.id" /> }
+      @if (tab() === 'files') { <ci-hosting-files [accountId]="account()!.id" [start]="siteFolder()" /> }
+      @if (tab() === 'ftp') { <ci-hosting-ftp [accountId]="account()!.id" [prefix]="o.username + '_'" [host]="o.website.ip ?? o.domain" [defaultFolder]="siteFolder()" /> }
+      @if (tab() === 'php') { <ci-hosting-php [accountId]="account()!.id" /> }
       @if (tab() === 'overview') {
       <div class="grid">
         <section class="cf-card" aria-labelledby="web-h">
@@ -142,6 +151,11 @@ export class HostingManagePage implements OnInit {
   protected readonly status = computed(() => HOSTING_STATUS[this.account()?.status ?? 'PENDING']);
   /** Websites first, then the rest; items the plan does not allow at all (limit 0, none used) are left out. */
   protected readonly usage = computed(() => (this.overview()?.usage ?? []).filter((u) => !(u.limit === 0 && u.used === 0)));
+  /** The website's folder inside the home folder, where files and new FTP logins start. */
+  protected readonly siteFolder = computed(() => {
+    const o = this.overview();
+    return o ? (o.website.documentRoot ?? `www/${o.domain}`) : '';
+  });
   protected readonly diskPct = computed(() => {
     const d = this.overview()?.disk;
     if (!d?.limitMb || d.usedMb === null) return 0;

@@ -235,5 +235,86 @@ describe('FASTPANEL adapter', () => {
       expect(fp.mailboxes.has(id)).toBe(false);
       expect(fp.mailboxes.has(theirs)).toBe(true);
     });
+    it('files: list, upload, edit, rename and delete inside the home folder; ".." and other escapes are refused before the server is asked', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'files.example.com');
+      const home = `/var/www/${panelUsername}/data`;
+      fp.files.set(`${home}/www`, null);
+      fp.files.set(`${home}/www/files.example.com`, null);
+      const panel = await p.panel({ panelUsername, domain: 'files.example.com' });
+
+      await panel.uploadFile('www/files.example.com', 'index.html', Buffer.from('<h1>Hello</h1>'));
+      await panel.createFolder('www/files.example.com', 'images');
+      const listed = await panel.listFiles('/www//files.example.com/');
+      expect(listed.path).toBe('www/files.example.com');
+      expect(listed.entries).toEqual([
+        { name: 'images', dir: true, size: null, modified: '2026-12-04T10:00:00Z', perms: '755' },
+        { name: 'index.html', dir: false, size: 14, modified: '2026-12-04T10:00:00Z', perms: '644' },
+      ]);
+      expect(await panel.readFile('www/files.example.com/index.html')).toBe('<h1>Hello</h1>');
+      await panel.writeFile('www/files.example.com/index.html', '<h1>Hello, India ₹</h1>');
+      expect(fp.files.get(`${home}/www/files.example.com/index.html`)!.toString('utf8')).toBe('<h1>Hello, India ₹</h1>');
+      expect((await panel.downloadFile('www/files.example.com/index.html')).bytes.toString('utf8')).toBe('<h1>Hello, India ₹</h1>');
+
+      await panel.renameFile('www/files.example.com/index.html', 'home.html');
+      expect(fp.files.has(`${home}/www/files.example.com/home.html`)).toBe(true);
+      await panel.deleteFiles(['www/files.example.com/images', 'www/files.example.com/home.html']);
+      expect((await panel.listFiles('www/files.example.com')).entries).toEqual([]);
+
+      const before = fp.calls.length;
+      for (const bad of ['../other', 'www/../../etc', 'a\\b']) await expect(panel.listFiles(bad)).rejects.toMatchObject({ forCustomer: true });
+      await expect(panel.createFolder('www', '../x')).rejects.toMatchObject({ forCustomer: true });
+      await expect(panel.renameFile('www/files.example.com', 'a/b')).rejects.toMatchObject({ forCustomer: true });
+      await expect(panel.deleteFiles([''])).rejects.toMatchObject({ forCustomer: true });
+      expect(fp.calls.filter((c) => c.path.startsWith('/api/files') || c.path.startsWith('/api/folder')).length).toBe(
+        fp.calls.slice(0, before).filter((c) => c.path.startsWith('/api/files') || c.path.startsWith('/api/folder')).length,
+      );
+
+      fp.files.set(`${home}/www/logo.png`, Buffer.from([0x89, 0x50, 0x00, 0x47]));
+      await expect(panel.readFile('www/logo.png')).rejects.toThrow(/not a text file/);
+      await expect(panel.uploadFile('www', 'big.zip', Buffer.alloc(21 * 1024 * 1024))).rejects.toThrow(/over 20 MB/);
+    });
+
+    it('FTP and SFTP: prefixed names, the folder inside the home folder, new passwords, and only the customer’s own accounts', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'ftp.example.com');
+      const panel = await p.panel({ panelUsername, domain: 'ftp.example.com' });
+      const ftp = await panel.createFtpAccount('ftp', 'designer', 'www/ftp.example.com');
+      const sftp = await panel.createFtpAccount('sftp', 'deploy', '');
+      expect(ftp.login).toBe(`${panelUsername}_designer`);
+      expect(fp.called('POST', '/api/sftp/accounts')[0]!.body).toMatchObject({ user: fp.user(panelUsername)!.id, home_dir: `/var/www/${panelUsername}/data` });
+      const list = await panel.ftpAccounts();
+      expect(list.map((a) => [a.kind, a.login, a.folder])).toEqual([['ftp', `${panelUsername}_designer`, 'www/ftp.example.com'], ['sftp', `${panelUsername}_deploy`, '']]);
+      await expect(panel.createFtpAccount('ftp', 'x', '../../')).rejects.toMatchObject({ forCustomer: true });
+
+      const reset = await panel.resetFtpPassword('ftp', list[0]!.id);
+      expect(fp.ftp.get(list[0]!.id)!.password).toBe(reset.password);
+      expect(reset.password).not.toBe(ftp.password);
+      expect(sftp.password).not.toBe(ftp.password);
+
+      const other = await create(p, 'ftp2.example.com');
+      const theirs = await (await p.panel({ panelUsername: other.panelUsername, domain: 'ftp2.example.com' })).createFtpAccount('ftp', 'x', '');
+      const theirId = [...fp.ftp.values()].find((a) => a.name === theirs.login)!.id;
+      await expect(panel.deleteFtpAccount('ftp', theirId)).rejects.toMatchObject({ notFound: true });
+      await panel.deleteFtpAccount('sftp', list[1]!.id);
+      expect((await panel.ftpAccounts()).map((a) => a.kind)).toEqual(['ftp']);
+    });
+
+    it('PHP: shows the version and the changeable settings, and refuses values outside their safe range', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'php.example.com');
+      const panel = await p.panel({ panelUsername, domain: 'php.example.com' });
+      const before = await panel.php();
+      expect(before.version).toBe('8.3');
+      expect(before.settings.find((x) => x.name === 'memory_limit')).toEqual({ name: 'memory_limit', value: '128M', serverDefault: '128M' });
+      expect(before.settings.map((x) => x.name)).not.toContain('assert.active');
+
+      await panel.setPhpSettings({ memory_limit: '256m', display_errors: 'ON', max_execution_time: '300' });
+      const after = await panel.php();
+      expect(Object.fromEntries(after.settings.map((x) => [x.name, x.value]))).toMatchObject({ memory_limit: '256M', display_errors: 'on', max_execution_time: '300', upload_max_filesize: '100M' });
+      for (const bad of [{ memory_limit: '99999M' }, { memory_limit: '1G' }, { max_execution_time: '5' }, { display_errors: 'maybe' }]) {
+        await expect(panel.setPhpSettings(bad)).rejects.toMatchObject({ forCustomer: true });
+      }
+    });
   });
 });
