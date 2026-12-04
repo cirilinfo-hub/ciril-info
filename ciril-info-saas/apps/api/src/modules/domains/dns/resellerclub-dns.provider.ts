@@ -7,10 +7,20 @@ export interface ResellerClubDnsConfig {
   apiKey: string;
   baseUrl: string;
   timeoutMs?: number;
+  /** The nameservers that serve ResellerClub's DNS zones; defaults to RESELLERCLUB_DNS_NAMESERVERS. */
+  nameservers?: string[];
 }
 
 /** ResellerClub refuses a TTL below this, so shorter ones are raised to it. */
 export const RESELLERCLUB_MIN_TTL = 7200;
+
+/**
+ * The servers that really answer for ResellerClub DNS zones (checked: they answer authoritatively with a zone's records).
+ * A new zone's own NS records name other hosts (ns1-4.enterpriseappscloud.com) that refuse queries or do not exist, so a domain
+ * delegated to those does not resolve; the zone's NS records are replaced with these too.
+ */
+export const RESELLERCLUB_DNS_NAMESERVERS = ['dns1.resellerclub.com', 'dns2.resellerclub.com', 'dns3.resellerclub.com', 'dns4.resellerclub.com'];
+const NS_TTL = 38400;
 
 type Params = Record<string, string | number | string[] | undefined>;
 type RcRecord = { host?: string; value?: string; timetolive?: string | number; priority?: string | number; port?: string | number; weight?: string | number; type?: string };
@@ -22,7 +32,7 @@ const NO_ZONE = /zone|doesn't exist|does not exist|not found|no such|invalid dom
 
 /**
  * ResellerClub's free DNS hosting for domains registered in our reseller account (https://httpapi.com/api, dns/… calls).
- * A zone must be switched on once per domain (ensureZone), and the domain then delegated to the zone's own nameservers.
+ * A zone must be switched on once per domain (ensureZone), and the domain then delegated to ResellerClub's DNS nameservers.
  * ResellerClub addresses a record by host and value, so updates and deletes name the record as it is now; if it has changed,
  * ResellerClub refuses and the customer is told to reload.
  */
@@ -32,13 +42,19 @@ export class ResellerClubDnsProvider implements DnsProvider {
   readonly types = LISTED;
   private readonly base: string;
   private readonly timeoutMs: number;
+  private readonly nameservers: string[];
 
   constructor(private readonly cfg: ResellerClubDnsConfig) {
     this.base = cfg.baseUrl.replace(/\/$/, '');
     this.timeoutMs = cfg.timeoutMs ?? 20_000;
+    const ns = (cfg.nameservers ?? []).map((n) => n.trim().toLowerCase().replace(/\.$/, '')).filter(Boolean);
+    this.nameservers = (ns.length ? ns : RESELLERCLUB_DNS_NAMESERVERS).slice().sort();
   }
 
-  /** Switches DNS hosting on for a domain in our account (harmless when it is already on) and returns the zone's nameservers. */
+  /**
+   * Switches DNS hosting on for a domain in our account (harmless when it is already on), makes the zone's own NS records name
+   * the nameservers that really serve it, and returns those nameservers for the domain to be delegated to.
+   */
   async ensureZone(domain: string): Promise<string[]> {
     const orderId = await this.call<string | number>('GET', 'domains/orderid.json', { 'domain-name': domain });
     if (orderId === null || !/^\d+$/.test(String(orderId))) throw this.noZone(`${domain} is not in the registrar account, so its DNS cannot be hosted there.`);
@@ -47,7 +63,14 @@ export class ResellerClubDnsProvider implements DnsProvider {
     } catch (e) {
       if (!(e instanceof ProvisioningError && /already/i.test(e.message))) throw e;
     }
-    return (await this.search(domain, 'NS')).filter((r) => r.name === '@').map((r) => r.content).sort();
+    const listed = (await this.search(domain, 'NS')).filter((r) => r.name === '@');
+    for (const ns of this.nameservers) {
+      if (!listed.some((r) => r.content === ns)) await this.add(domain, { type: 'NS', name: '@', content: ns, ttl: NS_TTL });
+    }
+    for (const r of listed) {
+      if (!this.nameservers.includes(r.content)) await this.remove(domain, r);
+    }
+    return [...this.nameservers];
   }
 
   async list(domain: string): Promise<DnsRecordInput[]> {

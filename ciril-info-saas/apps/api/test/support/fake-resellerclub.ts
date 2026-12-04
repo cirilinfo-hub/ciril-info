@@ -25,7 +25,8 @@ export class FakeResellerClub {
   contacts = new Map<string, Contact>();
   /** DNS zones switched on with dns/activate.json, by domain. */
   zones = new Map<string, ZoneRecord[]>();
-  zoneNs = ['ns1.rcdns.test', 'ns2.rcdns.test'];
+  /** What a new zone's own NS records say. Like the real service, these are not the servers that answer for it. */
+  zoneNs = ['ns1.brokenns.test', 'ns2.brokenns.test'];
   /** Reseller cost per product key, for one year. */
   costs = new Map<string, { addnewdomain: number; renewdomain: number; addtransferdomain?: number }>([
     ['domcno', { addnewdomain: 899.5, renewdomain: 1049, addtransferdomain: 899.5 }],

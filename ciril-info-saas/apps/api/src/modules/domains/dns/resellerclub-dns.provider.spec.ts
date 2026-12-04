@@ -5,7 +5,7 @@ import { ResellerClubDnsProvider } from './resellerclub-dns.provider.js';
 
 describe('ResellerClubDnsProvider', () => {
   const rc = new FakeResellerClub();
-  const dns = () => new ResellerClubDnsProvider({ resellerId: rc.resellerId, apiKey: rc.apiKey, baseUrl: rc.url, timeoutMs: 2000 });
+  const dns = () => new ResellerClubDnsProvider({ resellerId: rc.resellerId, apiKey: rc.apiKey, baseUrl: rc.url, timeoutMs: 2000, nameservers: ['ns2.rcdns.test', 'ns1.rcdns.test'] });
 
   beforeAll(() => rc.start());
   afterAll(() => rc.stop());
@@ -14,11 +14,19 @@ describe('ResellerClubDnsProvider', () => {
     rc.owned.clear();
   });
 
-  it('switches the zone on once and returns its nameservers; running it again changes nothing', async () => {
+  it('switches the zone on once, replaces its broken NS records with the real nameservers and returns those; running it again changes nothing', async () => {
     rc.hold('asha.in');
     expect(await dns().ensureZone('asha.in')).toEqual(['ns1.rcdns.test', 'ns2.rcdns.test']);
     expect(await dns().ensureZone('asha.in')).toEqual(['ns1.rcdns.test', 'ns2.rcdns.test']);
-    expect(rc.zones.get('asha.in')!.filter((r) => r.type === 'NS')).toHaveLength(2);
+    const ns = rc.zones.get('asha.in')!.filter((r) => r.type === 'NS').map((r) => r.value).sort();
+    expect(ns).toEqual(['ns1.rcdns.test', 'ns2.rcdns.test']);
+    expect(rc.called('dns/manage/delete-ns-record.json')).toHaveLength(2);
+  });
+
+  it('without configured nameservers, uses the ResellerClub DNS servers', async () => {
+    rc.hold('asha.in');
+    const p = new ResellerClubDnsProvider({ resellerId: rc.resellerId, apiKey: rc.apiKey, baseUrl: rc.url, timeoutMs: 2000, nameservers: [''] });
+    expect(await p.ensureZone('asha.in')).toEqual(['dns1.resellerclub.com', 'dns2.resellerclub.com', 'dns3.resellerclub.com', 'dns4.resellerclub.com']);
   });
 
   it('refuses a domain that is not in the account, as "no zone"', async () => {

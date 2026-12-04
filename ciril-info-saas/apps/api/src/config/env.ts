@@ -143,6 +143,8 @@ export const envSchema = z
     RESELLERCLUB_ENV: z.enum(['test', 'live']).default('test'),
     /** Tests only: a pretend ResellerClub server. */
     RESELLERCLUB_API_BASE: z.string().trim().default(''),
+    /** DNS_PROVIDER=resellerclub: comma-separated nameservers that serve ResellerClub's DNS zones; domains are delegated to these. */
+    RESELLERCLUB_DNS_NAMESERVERS: z.string().trim().default('dns1.resellerclub.com,dns2.resellerclub.com,dns3.resellerclub.com,dns4.resellerclub.com'),
     /** Comma-separated nameservers for new registrations, for example your hosting server's. Empty: the registrar account's defaults. */
     REGISTRAR_NAMESERVERS: z.string().trim().default(''),
     /** The most one ending may cost per year at the registrar, in the registrar account's currency (rupees). Dearer ones go to staff. */

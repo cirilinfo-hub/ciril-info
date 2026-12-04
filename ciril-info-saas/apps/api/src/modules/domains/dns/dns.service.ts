@@ -36,6 +36,7 @@ export class DnsGateway {
         resellerId: config.get('RESELLERCLUB_RESELLER_ID', { infer: true }),
         apiKey: config.get('RESELLERCLUB_API_KEY', { infer: true }),
         baseUrl: custom || (config.get('RESELLERCLUB_ENV', { infer: true }) === 'live' ? RESELLERCLUB_LIVE : RESELLERCLUB_TEST),
+        nameservers: config.get('RESELLERCLUB_DNS_NAMESERVERS', { infer: true }).split(','),
       });
     } else if (which === 'none') {
       this.provider = new NoDnsProvider();
