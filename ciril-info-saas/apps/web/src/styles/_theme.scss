@@ -193,3 +193,7 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .ci-faq-split .cx-head > * + * { margin-top: var(--space-4, 16px) !important; }
 .ci-faq-split .cx-overline { display: block; }
 @media (max-width: 1023px) { .ci-showcase { max-width: 300px; } }
+
+// Under a service's packages: the way to a quote for anything outside them.
+.ci-plans-quote { margin: var(--space-8) 0 0; text-align: center; color: var(--color-text-secondary); }
+.ci-plans-quote a { font-weight: 600; color: var(--color-text-brand); }

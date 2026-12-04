@@ -13,6 +13,7 @@ import { SavedCardsService } from '../modules/billing/saved-cards.service.js';
 import { SecretBox } from '../common/security/crypto.js';
 import { AdminRegistrationsService } from '../modules/domains/admin-registrations.service.js';
 import { DomainEventsHandler } from '../modules/domains/domain-events.handler.js';
+import { ServiceOrdersHandler } from '../modules/billing/service-orders.handler.js';
 import { RegistrarAutomationService } from '../modules/domains/registrar-automation.service.js';
 import { RegistrarGateway } from '../modules/domains/registrar-gateway.js';
 import { DOMAIN_SECRET_BOX } from '../modules/domains/secret-box.js';
@@ -65,7 +66,7 @@ import { EVENTS_QUEUE, OutboxRelayService } from './outbox-relay.service.js';
     BullModule.registerQueue({ name: EVENTS_QUEUE }),
     DatabaseModule,
   ],
-  providers: [OutboxRelayService, EventsProcessor, AuditService, MailService, StaffNotifier, PaymentGateway, SavedCardsService, PaymentSettlementService, AutoPayService, BillingLifecycleService, BillingLifecycleRunner, HostingGateway, HostingJobsService, HostingEventsHandler, HostingProvisionerRunner, DomainEventsHandler,
+  providers: [OutboxRelayService, EventsProcessor, AuditService, MailService, StaffNotifier, PaymentGateway, SavedCardsService, PaymentSettlementService, AutoPayService, BillingLifecycleService, BillingLifecycleRunner, HostingGateway, HostingJobsService, HostingEventsHandler, HostingProvisionerRunner, DomainEventsHandler, ServiceOrdersHandler,
     RegistrarGateway, AdminRegistrationsService, RegistrarAutomationService, TldCostSyncService, TldCostSyncRunner, AdminQuotesService, FollowUpRemindersService,
     { provide: DOMAIN_SECRET_BOX, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => new SecretBox(config.get('DATA_ENCRYPTION_KEY', { infer: true })) },
   ],

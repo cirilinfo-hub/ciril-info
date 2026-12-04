@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Art } from '../../../design-system/art/art';
@@ -7,14 +8,23 @@ import { SERVICES, SERVICE_BY_SLUG } from '../content/services.content';
 import { CtaBand } from '../shared/cta-band';
 import { FaqList } from '../shared/faq-list';
 import { PageHero } from '../shared/page-hero';
+import { PlansExplorer } from '../shared/plans-explorer';
+import { PublicApi } from '../shared/public-api';
 import { Reveal } from '../shared/reveal';
 import { SectionHead } from '../shared/section-head';
 import { NotFound } from '../not-found/not-found';
 
+/** Catalogue product types sold under each service page. */
+const SERVICE_PRODUCT_TYPES: Record<string, string[]> = {
+  'web-design': ['WEBSITE_DESIGN'],
+  'web-development': ['WEBSITE_DEVELOPMENT', 'WEBSITE_MAINTENANCE'],
+  'digital-marketing': ['SEO', 'DIGITAL_MARKETING'],
+};
+
 /** One service in depth (design: /services/:slug). */
 @Component({
   selector: 'ci-service-detail',
-  imports: [RouterLink, Art, Icon, Reveal, PageHero, SectionHead, FaqList, CtaBand, NotFound],
+  imports: [RouterLink, Art, Icon, Reveal, PageHero, SectionHead, PlansExplorer, FaqList, CtaBand, NotFound],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (service(); as s) {
@@ -49,6 +59,17 @@ import { NotFound } from '../not-found/not-found';
           </div>
         </div>
       </section>
+
+      @if (packages().length) {
+        <ci-plans-explorer
+          [products]="packages()"
+          overline="Packages"
+          heading="Fixed-Price"
+          highlight="Packages"
+          lead="One payment for design and build. Prices are shown in your currency; tax is added where it applies."
+          [quoteService]="s.slug"
+        />
+      }
 
       <section class="cx-section cx-section--subtle" aria-labelledby="ben-h">
         <div class="cx-container">
@@ -130,10 +151,16 @@ import { NotFound } from '../not-found/not-found';
 })
 export class ServiceDetail {
   private readonly title = inject(Title);
+  private readonly catalog = toSignal(inject(PublicApi).catalog());
   /** Route parameter (component input binding). */
   readonly slug = input.required<string>();
 
   protected readonly service = computed(() => SERVICE_BY_SLUG.get(this.slug()) ?? null);
+  /** Published catalogue packages for this service (an admin publishes them); none, and the section is not shown. */
+  protected readonly packages = computed(() => {
+    const types = SERVICE_PRODUCT_TYPES[this.slug()] ?? [];
+    return (this.catalog() ?? []).filter((p) => types.includes(p.type) && p.plans.length);
+  });
   protected readonly idx = computed(() => Math.max(0, SERVICES.findIndex((s) => s.slug === this.slug())));
   protected readonly number = computed(() => String(this.idx() + 1).padStart(2, '0'));
   protected readonly related = computed(() => {
