@@ -241,6 +241,8 @@ export class FakeResellerClub {
         const type = { ipv4: 'A', ipv6: 'AAAA', cname: 'CNAME', mx: 'MX', txt: 'TXT', ns: 'NS', srv: 'SRV' }[kind!]!;
         const zone = this.zones.get(one('domain-name'));
         if (!zone) return error(`No zone found for ${one('domain-name')}`);
+        // Like the real service: an empty host means the domain itself when adding or updating, but a delete needs "@".
+        if (op === 'delete' && !one('host')) return error('Required parameter missing: host');
         const host = one('host') || '@';
         const failed = (msg: string) => send(200, { status: 'Failed', msg });
         if (op !== 'delete' && Number(one('ttl')) < 7200) return failed('ttl : TTL should not be less than 7200.');

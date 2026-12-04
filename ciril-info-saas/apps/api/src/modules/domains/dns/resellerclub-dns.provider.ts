@@ -17,7 +17,8 @@ export const RESELLERCLUB_MIN_TTL = 7200;
 /**
  * The servers that really answer for ResellerClub DNS zones (checked: they answer authoritatively with a zone's records).
  * A new zone's own NS records name other hosts (ns1-4.enterpriseappscloud.com) that refuse queries or do not exist, so a domain
- * delegated to those does not resolve; the zone's NS records are replaced with these too.
+ * delegated to those does not resolve. These are added to the zone's NS records too; ResellerClub keeps its own default NS records
+ * (deleting them answers "Success" and changes nothing), so removing them is only attempted.
  */
 export const RESELLERCLUB_DNS_NAMESERVERS = ['dns1.resellerclub.com', 'dns2.resellerclub.com', 'dns3.resellerclub.com', 'dns4.resellerclub.com'];
 const NS_TTL = 38400;
@@ -68,7 +69,7 @@ export class ResellerClubDnsProvider implements DnsProvider {
       if (!listed.some((r) => r.content === ns)) await this.add(domain, { type: 'NS', name: '@', content: ns, ttl: NS_TTL });
     }
     for (const r of listed) {
-      if (!this.nameservers.includes(r.content)) await this.remove(domain, r);
+      if (!this.nameservers.includes(r.content)) await this.remove(domain, r).catch(() => undefined);
     }
     return [...this.nameservers];
   }
@@ -102,7 +103,9 @@ export class ResellerClubDnsProvider implements DnsProvider {
   private async change(op: 'add' | 'update' | 'delete', domain: string, r: DnsRecordInput, fields: Params) {
     const kind = KIND[r.type];
     if (!kind) throw new ProvisioningError(`ResellerClub DNS does not support ${r.type} records.`, false);
-    const res = await this.call<{ status?: string; msg?: string }>('POST', `dns/manage/${op}-${kind}-record.json`, { 'domain-name': domain, host: r.name === '@' ? '' : r.name, ...fields });
+    // For the domain itself ResellerClub takes an empty host to add or update a record, but "@" to delete one.
+    const host = r.name === '@' ? (op === 'delete' ? '@' : '') : r.name;
+    const res = await this.call<{ status?: string; msg?: string }>('POST', `dns/manage/${op}-${kind}-record.json`, { 'domain-name': domain, host, ...fields });
     if ((res?.status ?? '').toLowerCase() === 'failed') {
       const why = res?.msg ?? 'no reason given';
       const e = new ProvisioningError(`ResellerClub DNS refused it: ${why}`, false);

@@ -65,6 +65,7 @@ describe('ResellerClubDnsProvider', () => {
     // A new name is a delete and an add: ResellerClub cannot rename a record.
     await p.update('asha.in', { type: 'TXT', name: '_dmarc', content: 'v=DMARC1; p=none', ttl: 14400 }, { type: 'TXT', name: '_dmarc2', content: 'v=DMARC1; p=none', ttl: 14400 });
     await p.remove('asha.in', { type: 'MX', name: '@', content: 'mail.asha.in', ttl: 7200, priority: 10 });
+    expect(rc.called('dns/manage/delete-mx-record.json')[0]!.params).toMatchObject({ host: ['@'] });
 
     const after = await p.list('asha.in');
     expect(after.find((r) => r.type === 'A')!.content).toBe('203.0.113.9');
