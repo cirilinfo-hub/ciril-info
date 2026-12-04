@@ -1,3 +1,5 @@
+import type { CustomerPanel } from './customer-panel.js';
+
 /**
  * The boundary between our hosting code and a hosting control panel (cPanel/WHM, Plesk). Everything panel-specific
  * lives behind this, so the queue, retries, notices and screens do not change when a real panel is connected.
@@ -60,6 +62,8 @@ export interface HostingProvider {
    * do not email customers their login themselves (FASTPANEL); cPanel and Plesk send their own welcome email instead.
    */
   resetPanelLogin?(req: { accountId?: string; panelUsername: string; domain: string }): Promise<PanelLogin>;
+  /** The customer's own account, to manage from the client area (FASTPANEL). Panels without it are managed in their own panel. */
+  panel?(req: { accountId?: string; panelUsername: string; domain: string }): Promise<CustomerPanel>;
 }
 
 /** A customer's control panel login, shown to them once. */

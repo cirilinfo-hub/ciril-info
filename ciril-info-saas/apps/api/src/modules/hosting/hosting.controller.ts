@@ -5,6 +5,7 @@ import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js
 import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { AdminHostingService } from './admin-hosting.service.js';
 import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, SetUpHostingDto, SuspendDto } from './hosting.dto.js';
+import { HostingPanelService } from './hosting-panel.service.js';
 import { HostingService } from './hosting.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -13,7 +14,10 @@ const uuid = new ParseUUIDPipe({ version: '4' });
 @ApiTags('hosting')
 @Controller('hosting')
 export class HostingController {
-  constructor(private readonly svc: HostingService) {}
+  constructor(
+    private readonly svc: HostingService,
+    private readonly panel: HostingPanelService,
+  ) {}
 
   @Get() @RequireTenant('services:read')
   list(@CurrentTenant() ctx: TenantContext) { return this.svc.list(ctx); }
@@ -28,6 +32,11 @@ export class HostingController {
   @Post(':id/panel-login') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 3_600_000 } }) @RequireTenant('services:manage')
   @Header('Cache-Control', 'no-store')
   panelLogin(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.svc.panelLogin(ctx, id, meta); }
+
+  /** The account at a glance, read live from its server: website, PHP, disk space and what the plan allows. */
+  @Get(':id/panel') @Throttle({ default: { limit: 60, ttl: 60_000 } }) @RequireTenant('services:read')
+  @Header('Cache-Control', 'no-store')
+  overview(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.overview(ctx, id); }
 }
 
 /** Admin portal: every hosting account. */

@@ -99,4 +99,44 @@ describe('FASTPANEL adapter', () => {
     fp.limitsEnabled = false;
     expect(await p.ping()).toContain('LIMITS OFF');
   });
+  describe('client-area panel (acting as the customer)', () => {
+    it("reads the account at a glance with the customer's own token, asking for that token once", async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'site9.example.com', 'Starter', 2048);
+      fp.diskUsed.set(fp.user(panelUsername)!.id, 50 * 1024 * 1024);
+      const o = await (await p.panel({ panelUsername, domain: 'site9.example.com' })).overview();
+      expect(o).toMatchObject({
+        domain: 'site9.example.com',
+        website: { enabled: true, status: 'active', ip: '203.0.113.20', phpVersion: '8.3', documentRoot: 'www/site9.example.com', hasCertificate: false },
+        disk: { usedMb: 50, limitMb: 2048 },
+        links: { webmail: `https://127.0.0.1:${PORT}/webmail/`, phpMyAdmin: `https://127.0.0.1:${PORT}/phpmyadmin/` },
+      });
+      expect(o.usage).toContainEqual({ key: 'sites', used: 1, limit: 1 });
+      expect(o.usage).toContainEqual({ key: 'mailboxes', used: 0, limit: 10 });
+      await (await p.panel({ panelUsername, domain: 'site9.example.com' })).overview();
+      expect(fp.called('GET', '/api/switch')).toHaveLength(1);
+    });
+
+    it('a customer token the panel no longer accepts is dropped, and the next try gets a new one', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'site8.example.com');
+      const panel = await p.panel({ panelUsername, domain: 'site8.example.com' });
+      await panel.overview();
+      const id = fp.user(panelUsername)!.id;
+      fp.users.delete(id); // the old token now fails…
+      await expect(panel.overview()).rejects.toMatchObject({ retryable: true });
+      fp.users.set(id, { id, username: panelUsername, password: 'x', roles: ['ROLE_USER'], enabled: true, action: null, quota: null, templateId: 10 });
+      await panel.overview(); // …and a fresh one is fetched
+      expect(fp.called('GET', '/api/switch')).toHaveLength(2);
+    });
+
+    it('never acts as an administrator, and not for a switched-off account', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      await expect(p.panel({ panelUsername: 'fastuser', domain: 'x.example.com' })).rejects.toMatchObject({ retryable: false });
+      const { panelUsername } = await create(p, 'site7.example.com');
+      await p.suspend({ panelUsername, domain: 'site7.example.com', reason: 'unpaid' });
+      await expect(p.panel({ panelUsername, domain: 'site7.example.com' })).rejects.toThrow(/switched off/);
+      expect(fp.called('GET', '/api/switch')).toHaveLength(0);
+    });
+  });
 });

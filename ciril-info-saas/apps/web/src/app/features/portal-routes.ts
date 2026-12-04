@@ -154,6 +154,7 @@ export function customerRoutes(base: string): Routes {
           children: [
             { path: '', title: 'Dashboard · Ciril Info', loadComponent: () => import('./customer/overview.page').then((m) => m.CustomerOverviewPage) },
             { path: 'hosting', title: 'Hosting · Ciril Info', canActivate: [requirePermission('services:read')], loadComponent: () => import('./customer/hosting.page').then((m) => m.HostingPage) },
+            { path: 'hosting/:id', title: 'Manage hosting · Ciril Info', canActivate: [requirePermission('services:read')], loadComponent: () => import('./customer/hosting-manage.page').then((m) => m.HostingManagePage) },
             { path: 'domains', title: 'Domains · Ciril Info', canActivate: [requirePermission('services:read')], loadComponent: () => import('./customer/domains.page').then((m) => m.DomainsPage) },
             { path: 'domains/:id/dns', title: 'DNS records · Ciril Info', canActivate: [requirePermission('services:read')], loadComponent: () => import('./customer/dns.page').then((m) => m.DnsPage) },
             { path: 'notifications', title: 'Notifications · Ciril Info', loadComponent: () => import('./customer/notifications.page').then((m) => m.NotificationsPage) },

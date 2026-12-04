@@ -15,6 +15,19 @@ export interface HostingAccount {
   createdAt: string;
   subscriptionId: string | null;
   plan: { id: string; name: string };
+  /** True when this account is run from the client area (its server's panel supports it). */
+  manageable: boolean;
+}
+
+export type PanelUsageKey = 'sites' | 'databases' | 'mailboxes' | 'emailDomains' | 'ftpAccounts' | 'sftpAccounts' | 'cronJobs' | 'backupPlans';
+
+/** The account at a glance, read live from its server. */
+export interface PanelOverview {
+  domain: string;
+  website: { enabled: boolean; status: string; ip: string | null; phpVersion: string | null; documentRoot: string | null; httpsRedirect: boolean; hasCertificate: boolean };
+  disk: { usedMb: number | null; limitMb: number | null };
+  usage: { key: PanelUsageKey; used: number; limit: number | null }[];
+  links: { webmail: string; phpMyAdmin: string };
 }
 
 export interface AwaitingSetup {
@@ -48,6 +61,9 @@ export class HostingApi {
   }
   setUp(subscriptionId: string, domain: string) {
     return firstValueFrom(this.http.post<HostingAccount>(this.base, { subscriptionId, domain }));
+  }
+  overview(id: string) {
+    return firstValueFrom(this.http.get<PanelOverview>(`${this.base}/${id}/panel`));
   }
   /** A new control panel password, shown once. The previous one stops working. */
   panelLogin(id: string) {

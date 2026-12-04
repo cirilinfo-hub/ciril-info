@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
+import type { CustomerPanel } from './customer-panel.js';
+import { FastpanelCustomerPanel } from './fastpanel-customer-panel.js';
 import { type CreateAccountRequest, type CreateAccountResult, type HostingProvider, type PanelLogin, ProvisioningError } from './hosting-provider.js';
 
 export interface FastpanelConfig {
@@ -32,6 +34,8 @@ const CERT_ERRORS = new Set(['DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN
 const MAX_BODY = 5_000_000;
 /** Users we must never change or remove: the panel's own administrators. */
 const PROTECTED_ROLES = /SUPER_ADMIN|RESELLER/;
+/** How long a customer-user token from /api/switch is reused before a fresh one is asked for. */
+const SWITCH_TTL_MS = 5 * 60_000;
 
 /**
  * Creates and manages hosting on a FASTPANEL server through its HTTP API (the same API its own web interface uses). Each
@@ -51,6 +55,8 @@ export class FastpanelHostingProvider implements HostingProvider {
   private readonly timeoutMs: number;
   private readonly settleMs: number;
   private readonly pollMs: number;
+  /** Tokens for customers' own panel users, by username. Held in memory only, never logged or stored. */
+  private readonly asUser = new Map<string, { token: string; until: number }>();
 
   constructor(private readonly cfg: FastpanelConfig) {
     this.timeoutMs = cfg.timeoutMs ?? 30_000;
@@ -124,6 +130,48 @@ export class FastpanelHostingProvider implements HostingProvider {
     const password = newPassword();
     await this.call('PUT', `/api/users/${user.id}`, { password }, password);
     return { url: `https://${this.cfg.host}:${this.cfg.port}/`, username: user.username, password };
+  }
+
+  /**
+   * The customer's account, driven as their own FASTPANEL user: FASTPANEL then shows them only what they own, keeps them in
+   * their home directory and applies their plan's limits. Never for an administrator, and not while suspended.
+   */
+  async panel(req: { panelUsername: string; domain: string }): Promise<CustomerPanel> {
+    const user = await this.customer(req.panelUsername);
+    if (!user.enabled) throw new ProvisioningError('This hosting account is switched off on the server.', false);
+    const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, opts: { secret?: string; allowNotFound?: boolean } = {}) => {
+      const token = await this.switchToken(user.username);
+      try {
+        return await this.call(method, path, body, opts.secret, undefined, opts.allowNotFound ?? false, token);
+      } catch (e) {
+        // An expired customer token: forget it, so the next try asks for a new one.
+        if (e instanceof ProvisioningError && e.message.includes('refused our API token')) {
+          this.asUser.delete(user.username);
+          throw new ProvisioningError('The hosting server asked us to sign in again. Please try once more.', true);
+        }
+        throw e;
+      }
+    };
+    return new FastpanelCustomerPanel(call, { domain: req.domain, panelUrl: `https://${this.cfg.host}:${this.cfg.port}` });
+  }
+
+  /** A token for the customer's own panel user, made with the admin token. */
+  private async switchToken(username: string): Promise<string> {
+    const hit = this.asUser.get(username);
+    if (hit && hit.until > Date.now()) return hit.token;
+    const { status, text } = await this.request('GET', `/api/switch?_switch_user=${encodeURIComponent(username)}`, '');
+    if (status === 401 || status === 403) throw new ProvisioningError('The FASTPANEL server refused our API token. Check it in Admin > Hosting servers.', false);
+    if (status === 429 || status >= 500) throw new ProvisioningError(`The FASTPANEL server is not available right now (HTTP ${status}).`, true);
+    let token: unknown;
+    try {
+      const j = JSON.parse(text) as { token?: unknown; data?: { token?: unknown } };
+      token = j.token ?? j.data?.token;
+    } catch {
+      token = undefined;
+    }
+    if (typeof token !== 'string' || !token) throw new ProvisioningError(`FASTPANEL would not let us act for ${username} (HTTP ${status}).`, false);
+    this.asUser.set(username, { token, until: Date.now() + SWITCH_TTL_MS });
+    return token;
   }
 
   async ping(): Promise<string> {
@@ -202,8 +250,8 @@ export class FastpanelHostingProvider implements HostingProvider {
    * One API call. `secret` is scrubbed from messages; a 400 matching `harmless` is returned rather than thrown (the thing
    * already exists); with `allowNotFound` a 404 is returned too.
    */
-  private async call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, secret?: string, harmless?: RegExp, allowNotFound = false): Promise<{ status: number; data: unknown }> {
-    const { status, text } = await this.request(method, path, body === undefined ? '' : JSON.stringify(body));
+  private async call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, secret?: string, harmless?: RegExp, allowNotFound = false, token?: string): Promise<{ status: number; data: unknown }> {
+    const { status, text } = await this.request(method, path, body === undefined ? '' : JSON.stringify(body), token);
     if (status === 401 || status === 403) throw new ProvisioningError('The FASTPANEL server refused our API token. Check it in Admin > Hosting servers.', false);
     if (status === 429 || status >= 500) throw new ProvisioningError(`The FASTPANEL server is not available right now (HTTP ${status}).`, true);
     let json: { data?: unknown; errors?: unknown } = {};
@@ -229,7 +277,8 @@ export class FastpanelHostingProvider implements HostingProvider {
     return { status, data: json.data ?? null };
   }
 
-  private request(method: string, path: string, body: string): Promise<{ status: number; text: string }> {
+  /** `token`: act as that panel user instead of the admin (a token from /api/switch). */
+  private request(method: string, path: string, body: string, token = this.cfg.token): Promise<{ status: number; text: string }> {
     const useTls = this.cfg.tls !== 'off';
     const lib = useTls ? https : http;
     return new Promise((resolve, reject) => {
@@ -238,7 +287,7 @@ export class FastpanelHostingProvider implements HostingProvider {
           // A fresh connection each time: FASTPANEL closes idle keep-alive connections, and reusing one fails with ECONNRESET.
           host: this.cfg.host, port: this.cfg.port, path, method, timeout: this.timeoutMs, agent: false,
           headers: {
-            Authorization: `Bearer ${this.cfg.token}`, Accept: 'application/json',
+            Authorization: `Bearer ${token}`, Accept: 'application/json',
             ...(body ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } : {}),
           },
           ...(useTls ? { rejectUnauthorized: this.cfg.tls === 'verify' } : {}),

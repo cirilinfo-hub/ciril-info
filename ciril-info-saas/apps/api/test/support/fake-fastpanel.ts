@@ -42,6 +42,7 @@ export class FakeFastpanel {
     this.busy = 0;
     this.settleReads = 1;
     this.pending = new Map();
+    this.diskUsed = new Map();
   }
   user(username: string) {
     return [...this.users.values()].find((u) => u.username === username);
@@ -67,7 +68,11 @@ export class FakeFastpanel {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(body === undefined ? '' : JSON.stringify(body));
     };
-    if (req.headers.authorization !== `Bearer ${this.token}`) return send(401, { errors: 'Unauthorized' });
+    // The admin token, or a customer token from /api/switch ("as:<user id>"), which acts as that user.
+    const auth = req.headers.authorization ?? '';
+    const asMatch = /^Bearer as:(\d+)$/.exec(auth);
+    const actor = asMatch ? this.users.get(Number(asMatch[1])) : undefined;
+    if (auth !== `Bearer ${this.token}` && !actor) return send(401, { errors: 'Unauthorized' });
     if (this.busy > 0) {
       this.busy--;
       return send(503, { errors: 'Service temporarily unavailable' });
@@ -79,6 +84,11 @@ export class FakeFastpanel {
     const ok = (data: unknown, status = 200) => send(status, { data });
     let m: RegExpExecArray | null;
 
+    if (actor) return this.asCustomer(actor, req.method ?? '', path, url, ok, send);
+    if (req.method === 'GET' && path === '/api/switch') {
+      const u = this.user(url.searchParams.get('_switch_user') ?? '');
+      return u ? send(200, { token: `as:${u.id}` }) : send(404, { errors: 'User not found' });
+    }
     if (req.method === 'GET' && path === '/api/me') return ok({ id: 1, username: 'fastuser', roles: ['ROLE_SUPER_ADMIN'] });
     if (req.method === 'GET' && path === '/api/settings') return ok({ panel_version: '8.0-test', limits: this.limitsEnabled, configuration: { quota: { status: 1 } } });
     if (req.method === 'GET' && path === '/api/users') return ok([...this.users.values()].map((u) => this.view(u)));
@@ -133,5 +143,32 @@ export class FakeFastpanel {
       return ok({ id: s.id, domain: s.domain, enabled: true, status: 'active' });
     }
     return send(404);
+  }
+
+  /** Bytes used in each user's home directory, as /api/files/du reports it. */
+  diskUsed = new Map<number, number>();
+
+  /** Calls made with a customer's own token: FASTPANEL shows them only what they own. */
+  private asCustomer(u: FpUserRow, method: string, path: string, url: URL, ok: (d: unknown, s?: number) => void, send: (s: number, b?: unknown) => void) {
+    const home = `/var/www/${u.username}/data`;
+    const mine = [...this.sites.values()].filter((s) => s.ownerId === u.id);
+    if (method === 'GET' && path === '/api/me') {
+      return ok({
+        id: u.id, username: u.username, home_dir: home, roles: u.roles, quota: u.quota, enabled: u.enabled,
+        state: { sites: { count: mine.length, limit: 1 }, databases: { count: 0, limit: 5 }, boxes: { count: 0, limit: 10 }, email_domains: { count: 0, limit: null }, ftp_accounts: { count: 0, limit: null }, sftp_accounts: { count: 0, limit: null }, cron_tasks: { count: 0, limit: null }, backup_plans: { count: 0, limit: null } },
+      });
+    }
+    if (method === 'GET' && path === '/api/sites/list') {
+      return ok(mine.map((s) => ({
+        id: s.id, domain: s.domain, enabled: true, status: 'active', ips: [{ ip: '203.0.113.20' }], index_dir: `${home}/www/${s.domain}`,
+        https_redirect: false, certificate: null, main_backend: { handler: 'php_fpm', handler_version: '83' }, owner: { id: u.id, username: u.username },
+      })));
+    }
+    if (method === 'GET' && path === '/api/files/du') {
+      const p = url.searchParams.get('path') ?? '';
+      if (url.searchParams.get('user') !== String(u.id) || !(p === home || p.startsWith(`${home}/`))) return send(400, { errors: 'access outside the home directory is denied' });
+      return ok({ dir_node: { name: 'data', path: p, size: this.diskUsed.get(u.id) ?? 0, children: [] } });
+    }
+    return send(403, { errors: 'Access denied' });
   }
 }
