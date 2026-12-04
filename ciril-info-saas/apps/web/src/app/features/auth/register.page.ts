@@ -14,6 +14,8 @@ import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
 
 /** localStorage key for a plan picked on the website before the account existed. */
 export const PENDING_PLAN_KEY = 'ci.pending-plan';
+/** A domain name as the website's domain search offers it (e.g. example.co.in). */
+export const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{2,63}){1,2}$/;
 
 @Component({
   selector: 'ci-register-page',
@@ -85,9 +87,11 @@ export class RegisterPage {
   private readonly http = inject(HttpClient);
   protected readonly describedBy = describedBy;
   private readonly route = inject(ActivatedRoute);
-  /** A plan picked on the website survives sign-in: after login the customer lands on the order review. */
+  /** A plan or domain picked on the website survives sign-in: after login the customer lands on the order review or the domain order. */
   protected readonly returnTo = () => {
     const q = this.route.snapshot.queryParamMap;
+    const domain = q.get('domain')?.toLowerCase();
+    if (domain && DOMAIN_NAME.test(domain)) return { returnUrl: `${this.auth.link('/domains')}?register=${domain}` };
     const plan = q.get('plan');
     const cycle = q.get('cycle');
     if (!plan || !/^[a-z0-9-]+\/[a-z0-9-]+$/.test(plan)) return {};

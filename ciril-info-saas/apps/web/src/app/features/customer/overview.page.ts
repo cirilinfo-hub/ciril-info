@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, type OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
-import { PENDING_PLAN_KEY } from '../auth/register.page';
+import { DOMAIN_NAME, PENDING_PLAN_KEY } from '../auth/register.page';
 import { Icon } from '../../design-system/icon/icon';
 import type { IconName } from '../../design-system/icon/icon-paths';
 import { PageHead } from '../../shared/components/page-head';
@@ -61,7 +61,7 @@ const due = (i: InvoiceRow) => Number(i.total) - Number(i.amountPaid);
     </ci-page-head>
 
     @if (pendingPlan(); as p) {
-      <div class="cf-alert cf-alert-info" role="status"><ci-icon name="info" /><span>You chose a plan before creating your account. <a [routerLink]="p.path" [queryParams]="p.query">Continue your order</a> or <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" (click)="dismissPlan()">dismiss</button></span></div>
+      <div class="cf-alert cf-alert-info" role="status"><ci-icon name="info" /><span>@if (p.query['register']; as d) { You chose {{ d }} before creating your account. <a [routerLink]="p.path" [queryParams]="p.query">Continue registering it</a> } @else { You chose a plan before creating your account. <a [routerLink]="p.path" [queryParams]="p.query">Continue your order</a> } or <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" (click)="dismissPlan()">dismiss</button></span></div>
     }
 
     @if (overdue(); as o) {
@@ -344,7 +344,7 @@ export class CustomerOverviewPage implements OnInit {
     return ({ MONTHLY: 'Monthly', QUARTERLY: 'Quarterly', SEMI_ANNUAL: 'Every 6 months', YEARLY: 'Yearly', ANNUAL: 'Yearly', BIENNIAL: 'Every 2 years', TRIENNIAL: 'Every 3 years' } as Record<string, string>)[c] ?? c;
   }
 
-  /** A plan remembered at registration (same browser, within 30 days). Only same-portal order links are accepted. */
+  /** A plan or domain remembered at registration (same browser, within 30 days). Only same-portal order and domain links are accepted. */
   private readPendingPlan() {
     try {
       const raw = localStorage.getItem(PENDING_PLAN_KEY);
@@ -352,6 +352,8 @@ export class CustomerOverviewPage implements OnInit {
       const { url, at } = JSON.parse(raw) as { url: string; at: number };
       if (Date.now() - at > 30 * 86_400_000) return null;
       const u = new URL(url, 'https://x.invalid');
+      const domain = u.searchParams.get('register');
+      if (u.pathname === this.auth.link('/domains') && domain && DOMAIN_NAME.test(domain)) return { path: u.pathname, query: { register: domain } as Record<string, string> };
       const plan = u.searchParams.get('plan');
       if (u.pathname !== this.auth.link('/order') || !plan) return null;
       return { path: u.pathname, query: { plan, cycle: u.searchParams.get('cycle') ?? 'yearly' } };
