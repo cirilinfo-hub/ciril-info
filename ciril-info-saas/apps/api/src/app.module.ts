@@ -3,7 +3,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { StorageModule } from './common/storage/storage.module.js';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ApiThrottlerGuard } from './common/http/api-throttler.guard.js';
 import { LoggerModule } from 'nestjs-pino';
 import { ApiExceptionFilter } from './common/http/api-exception.filter.js';
 import { type Env, validateEnv } from './config/env.js';
@@ -97,7 +98,7 @@ import { UsersModule } from './modules/users/users.module.js';
     UsersModule,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ApiThrottlerGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
 })

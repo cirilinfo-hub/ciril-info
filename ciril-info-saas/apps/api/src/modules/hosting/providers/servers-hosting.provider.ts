@@ -77,6 +77,11 @@ export class ServersHostingProvider implements HostingProvider {
     if (!adapter.resetPanelLogin) throw new ProvisioningError('This server’s panel emails customers their own login, so it cannot be shown here.', false);
     return adapter.resetPanelLogin(req);
   }
+  async panel(req: { accountId?: string; panelUsername: string; domain: string }) {
+    const adapter = this.adapter(await this.serverFor(req.accountId, false));
+    if (!adapter.panel) throw new ProvisioningError('This server’s panel cannot be managed from the client area.', false);
+    return adapter.panel(req);
+  }
 
   /** The account's server; for a new account with none yet, the one with the most room, saved on the account first. */
   private async serverFor(accountId: string | undefined, choose: boolean): Promise<ServerRow> {
@@ -113,7 +118,6 @@ export class ServersHostingProvider implements HostingProvider {
     }
     return withRoom[0]!.id;
   }
-
   private adapter(s: ServerRow): HostingProvider {
     const hit = this.cache.get(s.id);
     if (hit && hit.at === s.updatedAt.getTime()) return hit.provider;

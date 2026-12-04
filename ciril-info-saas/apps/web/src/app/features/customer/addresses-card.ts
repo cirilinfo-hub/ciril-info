@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, type OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
@@ -6,8 +6,9 @@ import { Dialog } from '../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { type Address, OrganisationApi } from './organisation.api';
+import { countryOf } from '../../core/markets/markets';
 
-/** Billing addresses. The default one is printed on invoices as the place of supply. */
+/** Billing addresses, all in the organisation's country. The default one is printed on invoices as the place of supply. */
 @Component({
   selector: 'ci-addresses-card',
   imports: [ReactiveFormsModule, Dialog, Field, Icon],
@@ -42,7 +43,7 @@ import { type Address, OrganisationApi } from './organisation.api';
                   <strong>{{ a.label }}</strong>@if (a.isDefault) { <span class="cf-badge cf-badge-success"> Default</span> }<br />
                   {{ a.line1 }}@if (a.line2) { , {{ a.line2 }} }<br />
                   {{ a.city }}, {{ a.state }} {{ a.postalCode }}<br />
-                  India@if (a.stateCode) { · GST state code {{ a.stateCode }} }
+                  {{ countryName(a.country) }}@if (a.stateCode && a.country === 'IN') { · GST state code {{ a.stateCode }} }
                 </address>
                 @if (canEdit) {
                   <div class="row">
@@ -63,7 +64,7 @@ import { type Address, OrganisationApi } from './organisation.api';
     </section>
 
     @if (open()) {
-      <ci-dialog [heading]="editing() ? 'Edit address' : 'Add billing address'" description="Used on your tax invoices. India only for now." icon="building" size="md" [dismissable]="false" (closed)="open.set(false)">
+      <ci-dialog [heading]="editing() ? 'Edit address' : 'Add billing address'" [description]="'Used on your tax invoices. Addresses are in ' + info().name + ', your organisation’s country.'" icon="building" size="md" [dismissable]="false" (closed)="open.set(false)">
         <form id="addr-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
           <ci-field label="Label" for="a-label" [control]="form.controls.label" [optional]="true" hint="For example Head office.">
@@ -79,13 +80,13 @@ import { type Address, OrganisationApi } from './organisation.api';
             <ci-field label="City" for="a-city" [control]="form.controls.city" [required]="true" errorLabel="the city">
               <input id="a-city" class="cf-input" autocomplete="address-level2" formControlName="city" [attr.aria-describedby]="describedBy('a-city', form.controls.city)" />
             </ci-field>
-            <ci-field label="PIN code" for="a-pin" [control]="form.controls.postalCode" [required]="true" errorLabel="a 6-digit PIN code">
-              <input id="a-pin" class="cf-input" inputmode="numeric" autocomplete="postal-code" maxlength="6" formControlName="postalCode" [attr.aria-describedby]="describedBy('a-pin', form.controls.postalCode)" />
+            <ci-field [label]="info().postalLabel" for="a-pin" [control]="form.controls.postalCode" [required]="true" [errorLabel]="info().postalHint">
+              <input id="a-pin" class="cf-input" [attr.inputmode]="info().code === 'CA' ? 'text' : 'numeric'" autocomplete="postal-code" [maxlength]="info().postalMax" formControlName="postalCode" [attr.aria-describedby]="describedBy('a-pin', form.controls.postalCode)" />
             </ci-field>
           </div>
-          <ci-field label="State" for="a-state" [control]="form.controls.stateCode" [required]="true" errorLabel="a state" hint="Decides how GST is charged on your invoices.">
+          <ci-field [label]="info().regionLabel" for="a-state" [control]="form.controls.stateCode" [required]="true" [errorLabel]="'a ' + info().regionLabel.toLowerCase()" [hint]="info().code === 'IN' ? 'Decides how GST is charged on your invoices.' : 'Decides any local tax on your invoices.'">
             <select id="a-state" class="cf-input" formControlName="stateCode" [attr.aria-describedby]="describedBy('a-state', form.controls.stateCode, true)">
-              <option value="">Choose a state</option>
+              <option value="">Choose…</option>
               @for (s of states(); track s.code) { <option [value]="s.code">{{ s.name }}</option> }
             </select>
           </ci-field>
@@ -108,7 +109,11 @@ import { type Address, OrganisationApi } from './organisation.api';
     }
   `,
 })
-export class AddressesCard implements OnInit {
+export class AddressesCard {
+  /** The organisation's country (IN, US, CA, AU): decides the state list, postal code and labels. */
+  readonly country = input('IN');
+  protected readonly info = computed(() => countryOf(this.country()));
+  protected readonly countryName = (c: string) => countryOf(c).name;
   private readonly api = inject(OrganisationApi);
   protected readonly canEdit = inject(AuthService).can('account:write');
   protected readonly describedBy = describedBy;
@@ -126,11 +131,23 @@ export class AddressesCard implements OnInit {
     line2: [''],
     city: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(80)]],
     stateCode: ['', [Validators.required]],
-    postalCode: ['', [Validators.required, Validators.pattern(/^[1-9][0-9]{5}$/)]],
+    postalCode: ['', [Validators.required]],
     isDefault: [false],
   });
 
-  async ngOnInit() {
+  constructor() {
+    // Reload when the country changes (a customer who moves country before their first invoice).
+    effect(() => {
+      const c = this.info();
+      untracked(() => {
+        this.form.controls.postalCode.setValidators([Validators.required, Validators.pattern(c.postal)]);
+        this.form.controls.postalCode.updateValueAndValidity();
+        void this.load();
+      });
+    });
+  }
+
+  private async load() {
     try {
       const [items, states] = await Promise.all([this.api.addresses(), this.api.states()]);
       this.items.set(items);

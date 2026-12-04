@@ -1,6 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { SiteCurrency } from '../../../core/markets/markets';
+import { RouterLink } from '@angular/router';
 import { RUNTIME_CONFIG } from '../../../core/config/runtime-config';
 import { Icon } from '../../../design-system/icon/icon';
+import type { IconName } from '../../../design-system/icon/icon-paths';
 import { CYCLE_LABEL, compareRows, cyclesOf, priceView } from './plan-pricing';
 import type { BillingCycle, CatalogPlan, CatalogProduct } from './public-api';
 import { Reveal } from './reveal';
@@ -15,14 +18,18 @@ import { SectionHead } from './section-head';
  */
 @Component({
   selector: 'ci-plans-explorer',
-  imports: [Icon, Reveal, SectionHead],
+  imports: [RouterLink, Icon, Reveal, SectionHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:contents' },
   template: `
     @if (product(); as prod) {
       <section class="cx-section hx-pricing" [attr.aria-labelledby]="uid + '-h'">
         <div class="cx-container">
-          <h2 [id]="uid + '-h'" class="cx-sr">Plans</h2>
+          @if (heading(); as h) {
+            <ci-section-head [overline]="overline()" [title]="h" [highlight]="highlight()" [lead]="lead()" [headingId]="uid + '-h'" />
+          } @else {
+            <h2 [id]="uid + '-h'" class="cx-sr">Plans</h2>
+          }
 
           @if (products().length > 1) {
             <div class="hx-cat-tabs">
@@ -46,7 +53,7 @@ import { SectionHead } from './section-head';
           }
 
           <div class="hx-pricing-bar">
-            <p><ci-icon name="server" [size]="20" />{{ prod.tagline || prod.description || prod.name }}</p>
+            <p><ci-icon [name]="icon(prod)" [size]="20" />{{ prod.tagline || prod.description || prod.name }}</p>
             @if (cycles().length > 1) {
               <div class="hx-billing">
                 <div class="cf-seg" role="group" aria-label="Billing period">
@@ -89,13 +96,16 @@ import { SectionHead } from './section-head';
                   }
                   <ul class="hx-plan-feats" [attr.aria-label]="plan.name + ' key features'">
                     @for (f of plan.features; track $index) {
-                      <li><ci-icon name="check" [size]="16" />{{ f.value ? f.label + ': ' + f.value : f.label }}</li>
+                      <li><ci-icon name="check" [size]="16" />{{ f.value && f.value.toLowerCase() !== 'true' ? f.label + ': ' + f.value : f.label }}</li>
                     }
                   </ul>
                 </article>
               </div>
             }
           </div>
+          @if (quoteService(); as qs) {
+            <p class="ci-plans-quote">Need something different? <a routerLink="/contact" [queryParams]="{ service: qs }">Ask us for a quote</a> and we will price your exact scope.</p>
+          }
         </div>
       </section>
 
@@ -148,6 +158,13 @@ export class PlansExplorer {
   /** Product to show first (slug). */
   readonly initial = input<string>();
   readonly compare = input(true);
+  /** Optional visible heading (a section head) instead of the screen-reader-only "Plans". */
+  readonly heading = input<string>();
+  readonly highlight = input<string>();
+  readonly overline = input<string>();
+  readonly lead = input<string>();
+  /** Adds "Need something different? Ask us for a quote", linking the contact form with this service chosen. */
+  readonly quoteService = input<string>();
 
   protected readonly selected = signal<string | null>(null);
   protected readonly chosenCycle = signal<BillingCycle | null>(null);
@@ -171,16 +188,25 @@ export class PlansExplorer {
   );
   protected readonly rows = computed(() => compareRows(this.product()?.plans ?? []));
 
+  /** The product line's icon in the bar above the plans. */
+  protected icon(p: CatalogProduct): IconName {
+    if (p.type.endsWith('_HOSTING')) return 'server';
+    return ({ DOMAIN: 'globe', BUSINESS_EMAIL: 'mail', WEBSITE_DESIGN: 'palette', WEBSITE_DEVELOPMENT: 'code', WEBSITE_MAINTENANCE: 'settings', SEO: 'search', DIGITAL_MARKETING: 'trend' } as Record<string, IconName>)[p.type] ?? 'layers';
+  }
+
   protected label(c: BillingCycle) {
     return CYCLE_LABEL[c];
   }
+
+  private readonly siteCurrency = inject(SiteCurrency);
 
   protected view(plan: CatalogPlan) {
     return priceView(plan, this.cycle());
   }
 
   protected signup(product: CatalogProduct, plan: CatalogPlan): string {
-    const q = new URLSearchParams({ plan: `${product.slug}/${plan.slug}`, cycle: this.cycle().toLowerCase() });
+    // The country goes with the currency the visitor was looking at, so they sign up to be billed in it.
+    const q = new URLSearchParams({ plan: `${product.slug}/${plan.slug}`, cycle: this.cycle().toLowerCase(), country: this.siteCurrency.country() });
     return `${RUNTIME_CONFIG.customerPortalUrl}/register?${q.toString()}`;
   }
 }

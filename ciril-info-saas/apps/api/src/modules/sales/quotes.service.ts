@@ -4,9 +4,10 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { page, skipTake, type ListQueryDto } from '../../common/http/pagination.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { nextInvoiceNumber } from '../billing/numbering.js';
-import { readSeller } from '../billing/seller.js';
+import { buyerSnapshot, readSeller } from '../billing/seller.js';
 import { StaffNotifier } from '../notifications/staff-notifier.service.js';
-import { defaultTaxPercent } from './admin-quotes.service.js';
+import { tenantTax } from './admin-quotes.service.js';
+import { taxSnapshot } from '../billing/tax.js';
 import { type RecurringCycle, invoiceDescription, quoteProblem, quoteTotals, toQuoteLines } from './quotes.logic.js';
 
 const DUE_DAYS = 7;
@@ -32,7 +33,7 @@ export class QuotesService {
   list(ctx: TenantContext, q: ListQueryDto) {
     return this.db.run(ctx, async (tx) => {
       const where: Prisma.QuoteWhereInput = { status: { not: 'DRAFT' }, sentAt: { not: null } };
-      const tax = await defaultTaxPercent(tx);
+      const tax = await tenantTax(tx, ctx.tenantId);
       const [rows, total] = await Promise.all([
         tx.quote.findMany({ where, orderBy: { sentAt: 'desc' }, ...skipTake(q), select: customerSelect }),
         tx.quote.count({ where }),
@@ -48,9 +49,9 @@ export class QuotesService {
     return this.db.run(ctx, async (tx) => {
       const q = await tx.quote.findFirst({ where: { id, status: { not: 'DRAFT' }, sentAt: { not: null } }, select: customerSelect });
       if (!q) throw new NotFoundException({ code: 'QUOTE_NOT_FOUND', message: 'Quote not found.' });
-      const tax = await defaultTaxPercent(tx);
+      const tax = await tenantTax(tx, ctx.tenantId);
       const t = quoteTotals(toQuoteLines(q.items), tax.percent);
-      return { ...q, taxName: tax.name, totals: { first: t.first, recurring: t.recurring } };
+      return { ...q, taxName: tax.name, exportSale: tax.export, totals: { first: t.first, recurring: t.recurring } };
     });
   }
 
@@ -74,12 +75,14 @@ export class QuotesService {
       const address = await tx.customerAddress.findFirst({ where: { tenantId: ctx.tenantId }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
       // A tax invoice needs the buyer's address (place of supply), as for any order.
       if (!address) throw new ConflictException({ code: 'NO_BILLING_ADDRESS', message: 'Add a billing address in Organisation settings before accepting.' });
+      // Everything a customer pays is in their account's currency.
+      if (q.currency !== account.currency) throw new ConflictException({ code: 'QUOTE_CURRENCY', message: `This quote is in ${q.currency}, but your account is billed in ${account.currency}. Ask us for a new quote.` });
 
       const lines = toQuoteLines(q.items);
       const problem = quoteProblem(lines, q.billingCycle);
       if (problem) throw new ConflictException({ code: 'QUOTE_INVALID', message: 'This quote cannot be accepted as it stands. Please contact us.' });
       const cycle = (q.billingCycle as RecurringCycle | null) ?? null;
-      const tax = await defaultTaxPercent(tx);
+      const tax = await tenantTax(tx, ctx.tenantId);
       const totals = quoteTotals(lines, tax.percent).first;
       const number = await nextInvoiceNumber(tx, now);
 
@@ -103,11 +106,8 @@ export class QuotesService {
           dueAt: new Date(now.getTime() + DUE_DAYS * 86_400_000),
           billingSnapshot: {
             seller,
-            buyer: {
-              accountNo: account.accountNo, name: account.companyName, email: account.billingEmail, gstin: account.gstin,
-              address: { line1: address.line1, line2: address.line2, city: address.city, state: address.state, stateCode: address.stateCode, postalCode: address.postalCode, country: address.country },
-            },
-            tax: tax.rate ? { name: tax.name, code: tax.code, rate: tax.rate } : null,
+            buyer: buyerSnapshot(account, address),
+            tax: taxSnapshot(tax, (seller as { lut?: string }).lut),
             quote: { id: q.id, number: q.number, title: q.title },
           },
           items: {

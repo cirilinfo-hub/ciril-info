@@ -23,6 +23,17 @@ export interface MfaChallengeClaims {
   typ: 'mfa';
 }
 
+/** Claims inside an ES256 assistant token (see AssistantTokenService). */
+export interface AssistantClaims {
+  sub: string; // user id
+  sid: string; // the customer's session: ends with it
+  /** The organisation the customer was looking at; the token works for that one only. */
+  tid: string;
+  email: string;
+  name: string;
+  typ: 'assistant';
+}
+
 /** Attached to the request by AuthGuard. */
 export interface AuthUser {
   id: string;
@@ -33,6 +44,8 @@ export interface AuthUser {
   mustChangePassword: boolean;
   platformRoleKey: string | null;
   platformPermissions: ReadonlySet<PlatformPermission>;
+  /** Set when the request comes from the AI assistant: the only organisation it may act on. */
+  assistantTenantId?: string;
 }
 
 /** Attached to the request by TenantGuard for customer-portal endpoints. */

@@ -1,0 +1,199 @@
+// CirilInfo theme — royal blue, coral and navy (from the approved "Fintech" reference).
+// Layered last: it re-points the design tokens and restyles the existing cf-/cx-/hx- classes,
+// so the public site, customer portal and admin portal change together without touching the
+// verbatim design-system files. All movement is gated on prefers-reduced-motion: no-preference.
+
+:root {
+  // Brand: royal blue (violet-* names kept so every component follows).
+  --violet-50: #EEF2FF; --violet-100: #E0E7FE; --violet-200: #C6D1FC; --violet-300: #A0B0F0; --violet-400: #5F7BF0;
+  --violet-500: #1A3BE0; --violet-600: #0022CC; --violet-700: #001BA6; --violet-800: #001582; --violet-900: #000F5C;
+  // Accent: coral.
+  --orchid-50: #FEF1F0; --orchid-100: #FDDEDC; --orchid-200: #FBBDB8; --orchid-300: #F78F87; --orchid-400: #F46A60;
+  --orchid-500: #F0483E; --orchid-600: #DC3A30; --orchid-700: #B72C23; --orchid-800: #8E211A;
+  // Neutrals with a navy cast.
+  --ink-0: #FFFFFF; --ink-50: #F8F9FC; --ink-100: #F2F4F9; --ink-200: #E7EAF2; --ink-300: #D8DDEA; --ink-400: #B6BDD0;
+  --ink-500: #8A92AB; --ink-600: #5D657E; --ink-700: #3B4260; --ink-800: #141B3E; --ink-900: #000833;
+
+  --navy: #000833; --navy-2: #06103F; --navy-3: #0E1A52; --navy-foot: #080820;
+  --on-navy: #FFFFFF; --on-navy-2: #A9B0CC; --on-navy-3: #6F789A; --navy-line: rgba(255, 255, 255, .1);
+  --peri-50: #F3F6FE; --peri-100: #E6ECFC; --peri-200: #D6DFFA; --peri-300: #C3CFF6; --peri-400: #A0B0F0;
+  --hero-bg: linear-gradient(180deg, #D3DCFA, #DFE6FB 45%, #EEF2FD);
+
+  --color-bg-subtle: #F7F8FC;
+  --color-bg-brand: var(--violet-600);
+  --color-text-brand: var(--violet-600);
+  --color-text-highlight: var(--violet-600);
+  --color-action-primary: var(--violet-600);
+  --color-action-primary-hover: var(--violet-700);
+  --color-action-primary-active: var(--violet-800);
+  --color-action-accent: var(--orchid-500);
+  --color-action-accent-hover: var(--orchid-600);
+  --color-action-accent-active: var(--orchid-700);
+  --color-action-secondary: var(--violet-50);
+  --color-action-secondary-hover: var(--violet-100);
+  --color-action-secondary-active: var(--violet-200);
+  --color-border-focus: var(--violet-600);
+  --color-focus-ring: rgba(0, 34, 204, .28);
+  --color-scrim: rgba(0, 8, 51, .62);
+  --success-50: #E6F6EF; --success-500: #12A06B; --success-700: #0B7550;
+
+  --radius-lg: 14px; --radius-xl: 20px; --radius-2xl: 28px; --radius-3xl: 32px;
+  --shadow-xs: 0 1px 2px rgba(0, 8, 51, .05);
+  --shadow-sm: 0 6px 18px rgba(26, 59, 224, .06);
+  --shadow-md: 0 16px 40px rgba(26, 59, 224, .09);
+  --shadow-lg: 0 26px 60px rgba(0, 8, 51, .12);
+  --shadow-xl: 0 40px 90px rgba(0, 8, 51, .28);
+
+  --font-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans", "DM Sans", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+// ---- Type: display face for headings ----
+h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
+[class^='ts-display'], [class^='ts-heading'], .cf-wordmark, .cf-stat strong, .cx-step-n,
+.cx-footer-mark, .cx-marquee-item, .cf-card h3, .cf-dialog-head h2, .cf-band h2 {
+  font-family: var(--font-display) !important;
+}
+
+.cx-overline { color: var(--ink-900); font: 600 13px/18px var(--font-sans); letter-spacing: .18em; }
+.cx-overline:before { display: none; }
+
+// ---- Buttons ----
+.cf-btn-tertiary { color: var(--ink-900); }
+.cf-btn-tertiary:hover { background: rgba(0, 34, 204, .06); }
+.cf-btn-lg { height: 52px; }
+
+// ---- Public header: dark glass ----
+.cx-header {
+  background: rgba(0, 8, 51, .86);
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  color: #fff;
+}
+.cx-header.is-scrolled { background: rgba(0, 8, 51, .96); box-shadow: 0 10px 30px rgba(0, 8, 51, .25); }
+.cx-header:after { background: linear-gradient(90deg, var(--violet-500), var(--peri-400), var(--orchid-400)); }
+.cx-header .cf-wordmark { color: #fff; }
+.cx-header .cf-wordmark b { color: #B99BFF; }
+.cx-header .cx-navlink { color: rgba(255, 255, 255, .78); letter-spacing: .06em; }
+.cx-header .cx-navlink:hover, .cx-header .cx-navlink[aria-current='page'] { color: #fff; }
+.cx-header .cx-navlink:after { background: linear-gradient(90deg, #B99BFF, #FF4FC8); }
+.cx-header .cf-btn-tertiary { color: #fff; }
+.cx-header .cf-btn-tertiary:hover { background: rgba(255, 255, 255, .1); }
+.cx-header .cf-iconbtn { background: rgba(255, 255, 255, .1); color: #fff; }
+// 1024–1279px: with the currency picker the full nav ran past the right edge.
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .cx-header-inner { gap: var(--space-4); }
+  .cx-nav { gap: var(--space-5); }
+  .cx-header-cta { gap: var(--space-2); }
+}
+.cx-header .ci-cur { background-color: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: #fff; }
+.cx-header .ci-cur option { color: var(--ink-900); }
+.cx-header :where(a, button, select):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(224, 91, 240, .7); }
+// Mobile sheet
+.cx-header .cx-sheet { background: var(--navy); color: #fff; }
+.cx-header .cx-sheet a.cx-sheetlink { color: #fff; }
+.cx-header .cx-sheet a.cx-sheetlink .cf-icon { color: #B99BFF; }
+.cx-header .cx-sheet a.cx-sheetlink[aria-current='page'] { background: rgba(185, 155, 255, .16); color: #fff; }
+.cx-header .cx-sheet .cf-btn-secondary { background: rgba(255, 255, 255, .1); color: #fff; }
+.cx-header .cx-sheet .cf-btn-secondary:hover { background: rgba(255, 255, 255, .16); }
+
+
+// ---- Ribbon ----
+.cx-marquee { background: linear-gradient(90deg, #3A1590, #5B21B6 45%, #B620E0); }
+
+// ---- Inner page heroes ----
+.cx-pagehero { position: relative; background: var(--hero-bg); isolation: isolate; }
+.cx-pagehero:before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  right: -140px; top: -160px; width: 520px; height: 520px; border-radius: 50%;
+  border: 80px solid rgba(255, 255, 255, .4);
+}
+.cx-pagehero:after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  right: 12%; bottom: 18%; width: 34px; height: 34px; background: var(--ink-900);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+@media (max-width: 767px) { .cx-pagehero:after { display: none; } }
+.cx-pagehero .cx-h1 { font-weight: 800; }
+
+// ---- Dark sections ----
+.cx-section--dark { background: var(--navy); }
+.cx-section--dark .cx-lead { color: var(--on-navy-2); }
+.cx-section--dark .cx-overline { color: var(--on-navy-2); }
+.cx-section--dark .cx-hl { color: var(--orchid-400); }
+.cx-section--dark .cx-step { border-top-color: var(--navy-3); }
+.cx-section--dark .cx-step-n { color: #1A2560; }
+.cx-section--dark .cx-step:last-child .cx-step-n, .cx-section--dark .cx-step:hover .cx-step-n { color: var(--orchid-500); }
+.cx-section--dark .cx-step-body p { color: var(--on-navy-2); }
+
+// ---- CTA band ----
+.cf-band { border-radius: var(--radius-2xl); background: var(--violet-600); }
+.cf-band-shape:before {
+  right: -120px; top: -140px; width: 420px; height: 420px; border-radius: 50%;
+  background: none; opacity: 1; transform: none; border: 64px solid rgba(255, 255, 255, .08);
+}
+.cf-band .cf-btn-secondary { background: #fff; color: var(--violet-700); }
+
+// ---- FAQ ----
+.cx-faq-item { border: 0; border-radius: 12px; box-shadow: 0 10px 30px -12px rgba(0, 8, 51, .14); }
+.cx-faq-ic { width: 24px; height: 24px; border-radius: 6px; background: var(--violet-600); color: #fff; }
+
+// ---- Tiles and tints ----
+.cx-svc-art, .cf-tile, .cx-work-cover { background: var(--peri-50); }
+.cx-section--subtle { background: #F7F8FC; }
+.cf-tag { background: var(--orchid-50); color: var(--orchid-700); }
+
+// ---- Footer ----
+.cx-footer { background: var(--navy-foot); color: var(--on-navy-2); }
+.cx-footer a { color: var(--on-navy-2); }
+.cx-footer a:hover { color: #fff; }
+.cx-footer .cf-wordmark b { color: #7E92F4; }
+.cx-footer .ph { color: var(--on-navy-3); }
+.cx-footer-bottom { border-top-color: var(--navy-line); }
+.cx-footer-mark { color: #0F1338; }
+.cx-footer-mark b { color: #141A4A; }
+
+// ---- Portal and admin sidebar: navy ----
+.hx-side { background: var(--navy); border-right-color: var(--navy-line); color: var(--on-navy-2); }
+.hx-side-brand, .hx-side-foot { border-color: var(--navy-line); }
+.hx-side .cf-wordmark { color: #fff; }
+.hx-side .cf-wordmark b { color: #7E92F4; }
+.hx-side-brand .cf-tag { background: rgba(126, 146, 244, .18); color: #C6D1FC; }
+.hx-side .cf-side-label { color: var(--on-navy-3); }
+.hx-side .cf-side-item { color: var(--on-navy-2); }
+.hx-side .cf-side-item:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+.hx-side-nav .cf-side-item.active, .hx-side-nav .cf-side-item[aria-current='page'] { background: var(--violet-600); color: #fff; }
+.hx-side .cf-side-item .cf-badge { background: var(--orchid-500); color: #fff; }
+.hx-side .hx-iconbtn { background: rgba(255, 255, 255, .08); color: #fff; }
+.hx-side :where(a, button):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(160, 176, 240, .8); }
+.hx-side { scrollbar-color: var(--navy-3) transparent; }
+
+// ---- Service photos (design reference) ----
+.cx-index-art { overflow: hidden; padding: 0; }
+.cx-svc-art.ci-svc-art-photo { height: 220px; padding: 0; overflow: hidden; border-radius: var(--radius-xl); box-shadow: var(--shadow-md); background: var(--peri-50); }
+.cx-hero-art-lg.ci-svc-hero-photo { padding: 0; overflow: hidden; border-radius: 24px; box-shadow: 0 30px 70px -24px rgba(0, 8, 51, .35); background: var(--peri-100); }
+.ci-svc-art-photo img, .ci-svc-hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+// ---- Home services showcase picture (design reference) ----
+.ci-showcase { position: relative; width: 100%; max-width: 440px; margin-inline: auto; aspect-ratio: 1 / 1.02; }
+.ci-showcase-frame {
+  position: absolute; right: 4%; top: 0; width: 62%; height: 80%; border-radius: 28px; overflow: hidden;
+  background: url('/images/showcase-robot.jpg') 40% 30% / cover no-repeat;
+  box-shadow: 0 0 0 1px rgba(185, 155, 255, .35), 0 30px 80px -20px rgba(182, 32, 224, .45);
+}
+.ci-showcase-frame::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(91, 33, 182, .12), transparent 45%, rgba(182, 32, 224, .18)); }
+.ci-showcase-orbit { position: absolute; left: 6%; top: 22%; width: 66%; height: 66%; border-radius: 50%; border: 2px dashed rgba(91, 33, 182, .3); }
+.ci-showcase-orbit::before { content: ''; position: absolute; inset: 18%; border-radius: 50%; background: rgba(95, 123, 240, .16); }
+.ci-showcase-dot { position: absolute; width: 12px; height: 12px; border-radius: 50%; }
+.ci-showcase-dot--a { left: 8%; top: 40%; background: #B99BFF; box-shadow: 0 0 12px rgba(185, 155, 255, .8); }
+.ci-showcase-dot--b { right: 2%; bottom: 14%; background: #FF2BD6; box-shadow: 0 0 12px rgba(255, 43, 214, .8); }
+// Section heading stacked (overline, title, lead) when it shares a row with a picture.
+.ci-faq-split .cx-head { display: block !important; max-width: none; }
+.ci-faq-split .cx-head { margin-bottom: var(--space-8, 40px); }
+.ci-faq-split .cx-head > * + * { margin-top: var(--space-4, 16px) !important; }
+.ci-faq-split .cx-overline { display: block; }
+@media (max-width: 1023px) { .ci-showcase { max-width: 300px; } }
+
+// Under a service's packages: the way to a quote for anything outside them.
+.ci-plans-quote { margin: var(--space-8) 0 0; text-align: center; color: var(--color-text-secondary); }
+.ci-plans-quote a { font-weight: 600; color: var(--color-text-brand); }

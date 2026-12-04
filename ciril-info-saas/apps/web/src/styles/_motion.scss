@@ -1,0 +1,181 @@
+// Motion layer, from the design reference ("mx-motion").
+// - Only transform, opacity and clip-path move.
+// - Entrances use fill-mode backwards, never both: a transform animation left "in effect" makes its element
+//   the containing block for position:fixed children, which trapped dialogs inside the page.
+// - All movement sits inside (prefers-reduced-motion: no-preference).
+// - Hover effects only for a mouse or trackpad.
+// - States that hide content until it is revealed apply only once the motion
+//   service has started (html[data-mx]); without it, everything simply shows.
+// The motion service (core/motion/motion.ts) sets the data-mx-* attributes and
+// CSS variables used here.
+
+:root {
+  --mx-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --mx-ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --mx-ease-press: cubic-bezier(.3, 0, .5, 1);
+  --mx-t1: .16s;
+  --mx-t2: .28s;
+  --mx-t3: .56s;
+  --mx-t4: .9s;
+  --mx-step: 70ms;
+}
+
+// ---- Process timeline: the connector runs from the first circle's centre to the last (layout fix) ----
+@media (min-width: 1024px) {
+  .cx-steps::before { left: 28px; right: calc((100% - 3 * var(--space-6)) / 4 - 28px); }
+}
+
+// ---- Scroll progress (CSS scroll timeline) ----
+.mx-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .mx-progress {
+      display: block; position: fixed; inset: 0 0 auto 0; height: 2px; z-index: calc(var(--z-sticky, 100) + 1);
+      pointer-events: none; transform-origin: 0 50%; transform: scaleX(0);
+      background: linear-gradient(90deg, var(--violet-500), var(--peri-400, #A0B0F0) 60%, var(--orchid-400));
+      animation: mx-progress linear both; animation-timeline: scroll(root block);
+    }
+    @keyframes mx-progress { to { transform: scaleX(1); } }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  // ---- Page transition: each routed page rises in ----
+  main > router-outlet + *, .hx-content > router-outlet + * { animation: mx-page-in var(--mx-t3) var(--mx-ease-out) backwards; }
+  @keyframes mx-page-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+  // ---- Page hero copy: staggered rise ----
+  .cx-pagehero-copy > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
+  .cx-pagehero-copy > :nth-child(2) { animation-delay: calc(var(--mx-step) * 1); }
+  .cx-pagehero-copy > :nth-child(3) { animation-delay: calc(var(--mx-step) * 3); }
+  .cx-pagehero-copy > :nth-child(4) { animation-delay: calc(var(--mx-step) * 5); }
+  .cx-pagehero-copy > :nth-child(5) { animation-delay: calc(var(--mx-step) * 6); }
+  @keyframes mx-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  // ---- Scroll reveals: fade + rise, siblings cascade (--mx-i) ----
+  html[data-mx] .cx-reveal {
+    opacity: 0; transform: translateY(24px);
+    transition: opacity var(--mx-t3) var(--mx-ease-out), transform var(--mx-t3) var(--mx-ease-out);
+    transition-delay: calc(var(--d, 0ms) + var(--mx-i, 0) * var(--mx-step));
+  }
+  html[data-mx] .cx-reveal.is-in { opacity: 1; transform: none; }
+  // Once revealed, cards that lift on hover react at once.
+  html[data-mx] .cx-reveal.is-in:is(.cx-card, .cx-svc, .cx-work, .hx-plan, .zx-row, .cx-faq-item, .zx-fcard) { transition-delay: 0ms; }
+  html[data-mx] .cx-reveal.is-in:is(.cx-card, .cx-svc, .cx-work) {
+    transition: opacity var(--mx-t3) var(--mx-ease-out), transform var(--mx-t2) var(--mx-ease-out),
+      box-shadow var(--mx-t2) var(--mx-ease-out), border-color var(--mx-t2) var(--mx-ease-out);
+  }
+
+  // ---- Process timeline: the connector draws, then the steps light up ----
+  html[data-mx] .cx-steps::before { transition: transform 1.1s var(--mx-ease-in-out) .15s; }
+  @media (min-width: 1024px) { html[data-mx] .cx-steps:not([data-mx-in])::before { transform: scaleX(0); transform-origin: 0 50%; } }
+  @media (max-width: 1023px) { html[data-mx] .cx-steps:not([data-mx-in])::before { transform: scaleY(0); transform-origin: 50% 0; } }
+  html[data-mx] .cx-steps[data-mx-in] .cx-step-n { animation: mx-pop .5s var(--mx-ease-out) backwards; animation-delay: calc(.2s + var(--mx-i, 0) * 180ms); }
+  @keyframes mx-pop { 0% { scale: .6; } 60% { scale: 1.08; } 100% { scale: 1; } }
+
+  // ---- Portals: stats and quick links rise in, charts wipe, meters fill ----
+  .hx-stats-grid > *, .hx-quick > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
+  @for $i from 2 through 8 {
+    .hx-stats-grid > :nth-child(#{$i}), .hx-quick > :nth-child(#{$i}) { animation-delay: calc(var(--mx-step) * #{$i - 1}); }
+  }
+  .hx-plot svg { animation: mx-wipe 1.1s var(--mx-ease-in-out) .25s backwards; }
+  .hx-plot .hx-bar { transform-box: fill-box; transform-origin: 50% 100%; animation: mx-grow var(--mx-t4) var(--mx-ease-out) .3s backwards; }
+  @keyframes mx-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes mx-grow { from { transform: scaleY(0); } to { transform: none; } }
+  .hx-meter-track > * { transform-origin: 0 50%; animation: mx-fill var(--mx-t4) var(--mx-ease-out) .35s backwards; }
+  @keyframes mx-fill { from { transform: scaleX(0); } to { transform: none; } }
+  .hx-stat strong, .cf-stat strong { font-variant-numeric: tabular-nums; }
+
+  // ---- Mobile menu: links cascade in ----
+  .cx-sheet nav > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
+  @for $i from 2 through 7 {
+    .cx-sheet nav > :nth-child(#{$i}) { animation-delay: #{($i - 1) * 30}ms; }
+  }
+  .cx-sheet > .cf-btn, .cx-sheet > .ci-cur-row { animation: mx-rise var(--mx-t3) var(--mx-ease-out) .22s backwards; }
+
+  // ---- Header: hides on scroll down, returns on scroll up ----
+  .cx-header { transition: transform var(--mx-t2) var(--mx-ease-in-out), box-shadow var(--duration-base) var(--ease-standard), background-color var(--duration-base) var(--ease-standard); }
+  .cx-header[data-mx-hide] { transform: translateY(calc(-100% - env(safe-area-inset-top, 0px))); }
+
+  // ---- Buttons ----
+  .cf-btn {
+    transition: background-color var(--mx-t1) var(--ease-standard), color var(--mx-t1) var(--ease-standard),
+      box-shadow var(--mx-t2) var(--mx-ease-out), transform var(--mx-t2) var(--mx-ease-out), opacity var(--mx-t2) var(--ease-standard);
+  }
+  .cf-btn .cf-icon, .cf-btn > svg, .cx-svc-link .cf-icon, .cx-work-btn svg { transition: transform var(--mx-t2) var(--mx-ease-out); }
+  .cf-btn:active:not(:disabled) { transform: scale(.97); transition-duration: var(--mx-t1); transition-timing-function: var(--mx-ease-press); }
+
+  // ---- Forms, alerts and dialogs ----
+  .cf-input { transition: border-color var(--mx-t1) var(--ease-standard), box-shadow var(--mx-t2) var(--mx-ease-out), background-color var(--mx-t1) var(--ease-standard); }
+  .cf-input[aria-invalid='true'] { animation: mx-nudge .36s var(--mx-ease-out); }
+  @keyframes mx-nudge { 20% { transform: translateX(-4px); } 45% { transform: translateX(3px); } 70% { transform: translateX(-2px); } 100% { transform: none; } }
+  .cf-help-error { animation: mx-rise var(--mx-t2) var(--mx-ease-out) backwards; }
+  .cf-alert { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
+  .cf-scrim:not(.cf-scrim-inline) { animation: mx-fade var(--mx-t2) var(--ease-standard) backwards; }
+  .cf-dialog { animation: mx-dialog var(--mx-t3) var(--mx-ease-out) backwards; }
+  @keyframes mx-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes mx-dialog { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+
+  // ---- Segmented filters and tabs ----
+  .cf-seg button, .cf-tab {
+    transition: background-color var(--mx-t2) var(--mx-ease-out), color var(--mx-t1) var(--ease-standard),
+      box-shadow var(--mx-t2) var(--mx-ease-out), border-color var(--mx-t2) var(--mx-ease-out);
+  }
+  // After a filter changes, the results play their entrance once.
+  .cx-work-grid[data-mx-refilter] > * { animation: mx-rise var(--mx-t3) var(--mx-ease-out) backwards; }
+  .cx-work-grid[data-mx-refilter] > :nth-child(2) { animation-delay: calc(var(--mx-step) * 1); }
+  .cx-work-grid[data-mx-refilter] > :nth-child(3) { animation-delay: calc(var(--mx-step) * 2); }
+  .cx-work-grid[data-mx-refilter] > :nth-child(n + 4) { animation-delay: calc(var(--mx-step) * 3); }
+
+  // ---- Looping animations pause off-screen, and on hover or focus (WCAG 2.2.2) ----
+  [data-mx-off], [data-mx-off] * { animation-play-state: paused !important; }
+  .cx-marquee:hover .cx-marquee-track, .cx-marquee:focus-within .cx-marquee-track { animation-play-state: paused; }
+}
+
+// ---- Hover layer (mouse or trackpad only) ----
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .cf-btn-primary:hover:not(:disabled), .cf-btn-accent:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--shadow-brand, 0 10px 24px rgba(0, 34, 204, .28)); }
+  .cf-btn:hover:not(:disabled) .cf-icon:last-child, .cf-btn:hover:not(:disabled) > svg:last-child { transform: translateX(3px); }
+  .cf-btn-secondary:hover:not(:disabled), .cf-btn-tertiary:hover:not(:disabled) { transform: translateY(-1px); }
+
+  // Spotlight: a soft light follows the pointer across cards (--mx-x / --mx-y).
+  :is(.cx-card, .cx-svc, .cx-work-body, .hx-plan, .hx-stat, .cx-faq-item, .zx-row, .zx-fcard)[data-mx-spot] {
+    background-image: radial-gradient(420px circle at var(--mx-x, 50%) var(--mx-y, 50%), rgba(26, 59, 224, .07), transparent 60%);
+  }
+  :is(.cx-svc--deep, .cx-on-dark .cx-card, .zx-dark .cx-card, .zx-dark .zx-row)[data-mx-spot] {
+    background-image: radial-gradient(420px circle at var(--mx-x, 50%) var(--mx-y, 50%), rgba(255, 255, 255, .1), transparent 60%);
+  }
+
+  // Recommended plan: the border catches the light on hover.
+  @property --mx-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  .hx-plan.is-rec:hover {
+    border-color: transparent;
+    background: linear-gradient(var(--color-surface), var(--color-surface)) padding-box,
+      conic-gradient(from var(--mx-a), var(--violet-500), var(--peri-400, #A0B0F0), var(--orchid-400), var(--violet-500)) border-box;
+    animation: mx-spin-a 3s linear infinite;
+  }
+  @keyframes mx-spin-a { to { --mx-a: 360deg; } }
+
+  // Main nav: a hover pill, and one underline that slides to the current page.
+  html[data-mx] .cx-nav { position: relative; isolation: isolate; }
+  html[data-mx] .cx-nav .cx-navlink::after { display: none; }
+  .mx-nav-pill, .mx-nav-line {
+    position: absolute; left: 0; pointer-events: none;
+    transition: transform var(--mx-t2) var(--mx-ease-in-out), width var(--mx-t2) var(--mx-ease-in-out), opacity var(--mx-t1) var(--ease-standard);
+  }
+  .mx-nav-pill { top: 50%; height: 34px; margin-top: -17px; border-radius: var(--radius-pill); background: #fff; opacity: 0; z-index: -1; }
+  .cx-nav[data-mx-hover] .mx-nav-pill { opacity: .08; }
+  .mx-nav-line { bottom: 6px; height: 2px; border-radius: var(--radius-pill); background: linear-gradient(90deg, #B99BFF, #FF4FC8); }
+}
+// Without the hover layer, each link's own underline stays in charge.
+@media not ((hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)) {
+  .mx-nav-pill, .mx-nav-line { display: none; }
+}
+
+// Low-power or data-saver devices: no spotlight.
+html[data-mx-lite] [data-mx-spot] { background-image: none; }
+
+@media print {
+  html[data-mx] .cx-reveal { opacity: 1 !important; transform: none !important; }
+  .mx-progress { display: none; }
+}

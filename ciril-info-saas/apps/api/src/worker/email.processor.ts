@@ -7,6 +7,7 @@ import { type EmailSender, mailpitSender, resendSender, sesSender, smtpSender } 
 import { renderEmail } from '../modules/mail/templates.js';
 import { EMAIL_SEND_EVENT, type EmailMessage } from '../modules/mail/mail.types.js';
 import { DomainEventsHandler } from '../modules/domains/domain-events.handler.js';
+import { ServiceOrdersHandler } from '../modules/billing/service-orders.handler.js';
 import { HostingEventsHandler } from '../modules/hosting/hosting-events.handler.js';
 import { EVENTS_QUEUE } from './outbox-relay.service.js';
 
@@ -30,6 +31,7 @@ export class EventsProcessor extends WorkerHost {
     config: ConfigService<Env, true>,
     private readonly hosting: HostingEventsHandler,
     private readonly domains: DomainEventsHandler,
+    private readonly services: ServiceOrdersHandler,
   ) {
     super();
     this.from = config.get('EMAIL_FROM', { infer: true });
@@ -50,9 +52,11 @@ export class EventsProcessor extends WorkerHost {
   }
 
   async process(job: Job<EventJob>): Promise<void> {
-    // Billing events that concern hosting become provisioning jobs. Anything else is not ours to act on.
+    // Billing events that concern hosting become provisioning jobs; new service orders go to staff. Anything else is not ours to act on.
     if (job.name.startsWith('subscription.')) {
       await this.hosting.handle(job.name, job.data.payload);
+      // Website design, development and other hand-delivered services: a paid order becomes a task for staff.
+      await this.services.handle(job.name, job.data.payload);
       return;
     }
     if (job.name.startsWith('domain.')) {

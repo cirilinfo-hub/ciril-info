@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { changeCountry, checkTaxId } from './country.js';
 import type { Env } from '../../config/env.js';
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import { randomToken, sha256Hex } from '../../common/security/crypto.js';
@@ -41,7 +42,7 @@ export class OrganisationService {
         where: { id: ctx.tenantId },
         select: {
           id: true, name: true, slug: true, status: true, createdAt: true,
-          customerAccount: { select: { accountNo: true, companyName: true, billingEmail: true, phone: true, gstin: true, currency: true } },
+          customerAccount: { select: { accountNo: true, companyName: true, billingEmail: true, phone: true, gstin: true, taxId: true, country: true, currency: true } },
           addresses: { select: { id: true, label: true, line1: true, line2: true, city: true, state: true, stateCode: true, postalCode: true, country: true, isDefault: true } },
           _count: { select: { memberships: { where: { status: 'ACTIVE' } } } },
         },
@@ -52,8 +53,13 @@ export class OrganisationService {
 
   update(ctx: TenantContext, dto: UpdateOrganisationDto, meta: RequestMeta) {
     return this.tenantDb.run(ctx, async (tx) => {
-      const { name, ...account } = dto;
+      const { name, country, ...account } = dto;
       if (name !== undefined) await tx.tenant.update({ where: { id: ctx.tenantId }, data: { name } });
+      if (country) await changeCountry(tx, ctx.tenantId, country);
+      if (account.taxId !== undefined) {
+        const current = await tx.customerAccount.findUniqueOrThrow({ where: { tenantId: ctx.tenantId }, select: { country: true } });
+        account.taxId = checkTaxId(current.country, account.taxId);
+      }
       if (Object.keys(account).length) {
         await tx.customerAccount.update({
           where: { tenantId: ctx.tenantId },

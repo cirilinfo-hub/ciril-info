@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, type OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toApiError } from '../../../core/api/api-error';
 import { AuthService } from '../../../core/auth/auth.service';
@@ -302,7 +303,12 @@ export class AdminInvoicesPage extends AdminPage implements OnInit {
   protected badge = (s: InvoiceStatus) => INVOICE_BADGE[s];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
+  private readonly route = inject(ActivatedRoute);
+
   ngOnInit() {
+    // ?open=<id> (from the dashboard) opens that invoice straight away.
+    const id = this.route.snapshot.queryParamMap.get('open');
+    if (id) void this.open({ id } as AdminInvoiceRow);
     return this.load();
   }
 

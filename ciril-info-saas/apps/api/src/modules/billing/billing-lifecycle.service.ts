@@ -13,7 +13,8 @@ import { autoChargeDate, cardLabel } from './saved-cards.logic.js';
 import { computeTotals, couponDiscountPaise, toPaise } from './billing.logic.js';
 import { couponFits } from './coupons.js';
 import { nextInvoiceNumber } from './numbering.js';
-import { readSeller } from './seller.js';
+import { buyerSnapshot, readSeller } from './seller.js';
+import { taxFor, taxSnapshot } from './tax.js';
 
 const DAY = 86_400_000;
 const UNPAID: InvoiceStatus[] = ['ISSUED', 'OVERDUE', 'PARTIALLY_PAID'];
@@ -127,9 +128,9 @@ export class BillingLifecycleService {
       const account = await tx.customerAccount.findUnique({ where: { tenantId: sub.tenantId } });
       if (!account) return null;
       const address = await tx.customerAddress.findFirst({ where: { tenantId: sub.tenantId }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
-      const tax = await tx.taxRate.findFirst({ where: { isActive: true, isDefault: true, country: 'IN' }, orderBy: { createdAt: 'desc' } });
+      const tax = await taxFor(tx, account.country, address?.stateCode);
       // A plan change the customer scheduled is priced here. If that plan is no longer sold, the renewal stays on the current plan.
-      const change = sub.scheduledPlanId ? await this.scheduledChange(tx, sub.id, sub.scheduledPlanId, sub.billingCycle, now) : null;
+      const change = sub.scheduledPlanId ? await this.scheduledChange(tx, sub.id, sub.scheduledPlanId, sub.billingCycle, sub.currency, now) : null;
       const lines = change
         ? [{ description: `${change.description} (renewal)`, unitPaise: toPaise(change.renewalPrice), quantity: 1, discountPaise: 0 }]
         : sub.items.map((i) => ({ description: `${i.description} (renewal)`, unitPaise: toPaise(i.renewalPrice), quantity: i.quantity, discountPaise: 0 }));
@@ -139,7 +140,7 @@ export class BillingLifecycleService {
       const couponPlanId = change?.planId ?? sub.items[0]!.planId;
       const covered = c && couponPlanId && (sub.couponPeriodsLeft === null || sub.couponPeriodsLeft > 0) && !couponFits(c, { planId: couponPlanId, currency: sub.currency });
       if (covered) lines[0]!.discountPaise = couponDiscountPaise(c.discountType, c.discountValue, lines[0]!.unitPaise * lines[0]!.quantity);
-      const totals = computeTotals(lines, tax ? Number(tax.rate.toString()) : 0);
+      const totals = computeTotals(lines, tax.percent);
       const coupon = covered && c ? { code: c.code, discount: totals.discountTotal } : null;
       if (covered && sub.couponPeriodsLeft !== null) await tx.subscription.update({ where: { id: sub.id }, data: { couponPeriodsLeft: { decrement: 1 } } });
       const number = await nextInvoiceNumber(tx, now);
@@ -149,11 +150,8 @@ export class BillingLifecycleService {
           subtotal: totals.subtotal, discountTotal: totals.discountTotal, taxTotal: totals.taxTotal, total: totals.total, issuedAt: now, dueAt: sub.currentPeriodEnd,
           billingSnapshot: {
             renewalFor: marker, seller, ...(change ? { planChange: change } : {}), ...(coupon ? { coupon } : {}),
-            buyer: {
-              accountNo: account.accountNo, name: account.companyName, email: account.billingEmail, gstin: account.gstin,
-              address: address ? { line1: address.line1, line2: address.line2, city: address.city, state: address.state, stateCode: address.stateCode, postalCode: address.postalCode, country: address.country } : null,
-            },
-            tax: tax ? { name: tax.name, code: tax.code, rate: tax.rate.toString() } : null,
+            buyer: buyerSnapshot(account, address),
+            tax: taxSnapshot(tax, (seller as { lut?: string }).lut),
           },
           items: {
             create: totals.lines.map((l) => ({ tenantId: sub.tenantId, description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, discount: l.discount, taxRate: l.taxRate, taxAmount: l.taxAmount, lineTotal: l.lineTotal })),
@@ -176,11 +174,11 @@ export class BillingLifecycleService {
     return result === true;
   }
 
-  private async scheduledChange(tx: Tx, subscriptionId: string, planId: string, cycle: BillingCycle, now: Date) {
+  private async scheduledChange(tx: Tx, subscriptionId: string, planId: string, cycle: BillingCycle, currency: string, now: Date) {
     const plan = await tx.plan.findFirst({ where: { id: planId, status: 'PUBLISHED', product: { status: 'PUBLISHED' } }, select: { id: true, name: true, product: { select: { name: true } } } });
     const version = plan
       ? await tx.pricingVersion.findFirst({
-          where: { planId, billingCycle: cycle, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
+          where: { planId, billingCycle: cycle, currency, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
           orderBy: { effectiveFrom: 'desc' },
         })
       : null;

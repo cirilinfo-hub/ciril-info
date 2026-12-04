@@ -88,7 +88,7 @@ export class AdminOpsApi {
 
   tenants = (page: number, status = '', search = '') => this.get<Paged<TenantRow>>('tenants', { page, pageSize: 20, ...(status ? { status } : {}), ...(search ? { search } : {}) });
   tenant = (id: string) => this.get<TenantDetail>(`tenants/${id}`);
-  createTenant = (body: { name: string; owner: { email: string; firstName: string; lastName: string }; phone?: string | null }) => firstValueFrom(this.http.post<unknown>(`${this.base}/tenants`, body));
+  createTenant = (body: { name: string; country?: string; owner: { email: string; firstName: string; lastName: string }; phone?: string | null }) => firstValueFrom(this.http.post<unknown>(`${this.base}/tenants`, body));
   suspendTenant = (id: string, reason: string) => firstValueFrom(this.http.post<TenantDetail>(`${this.base}/tenants/${id}/suspend`, { reason }));
   activateTenant = (id: string) => firstValueFrom(this.http.post<TenantDetail>(`${this.base}/tenants/${id}/activate`, {}));
 

@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } fr
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
-import { CurrentTenant, ReqMeta, RequireTenant } from '../auth/decorators.js';
+import { CurrentTenant, NoAssistant, ReqMeta, RequireTenant } from '../auth/decorators.js';
 import { DomainContactDto, DomainOrderDto, DomainQuoteQuery, NameserversDto, RenewDomainDto, TransferOrderDto, TransferQuoteQuery } from './domain-orders.dto.js';
 import { DomainNameserversService } from './domain-nameservers.service.js';
 import { DomainContactsService } from './domain-contacts.service.js';
@@ -76,7 +76,7 @@ export class DomainOrdersController {
   @Post(':id/transfer-out') @HttpCode(201) @Throttle({ default: { limit: 5, ttl: 60_000 } }) @RequireTenant('services:manage')
   transferOut(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.outs.request(ctx, id, meta); }
 
-  @Get(':id/transfer-out/code') @Throttle({ default: { limit: 10, ttl: 60_000 } }) @RequireTenant('services:manage')
+  @Get(':id/transfer-out/code') @NoAssistant() @Throttle({ default: { limit: 10, ttl: 60_000 } }) @RequireTenant('services:manage')
   transferOutCode(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.outs.code(ctx, id, meta); }
 
   @Post(':id/transfer-out/cancel') @HttpCode(200) @RequireTenant('services:manage')

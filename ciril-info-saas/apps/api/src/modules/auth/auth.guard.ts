@@ -11,7 +11,8 @@ import { PlatformPrisma } from '../../database/prisma-clients.js';
 import type { PlatformPermission } from '../rbac/permissions.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import type { AuthUser, Portal } from './auth.types.js';
-import { ALLOW_INCOMPLETE, IS_PUBLIC, PLATFORM_PERMS, PORTAL } from './decorators.js';
+import { AssistantTokenService } from './assistant-token.service.js';
+import { ALLOW_INCOMPLETE, ASSISTANT, IS_PUBLIC, PLATFORM_PERMS, PORTAL } from './decorators.js';
 import { TokenService } from './token.service.js';
 
 const EMPTY = new Set<PlatformPermission>();
@@ -20,6 +21,8 @@ const EMPTY = new Set<PlatformPermission>();
  * Global guard. Every route requires a valid access token unless marked @Public().
  * Also enforces: session not revoked, portal separation, completed MFA for admin,
  * forced password change, and platform permissions (@RequirePlatform).
+ * Also accepts the AI assistant's ES256 tokens for a customer: tied to the same session (so revocation applies), to
+ * one organisation (TenantGuard), and limited to reads plus routes marked @AssistantAllowed.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -28,6 +31,7 @@ export class AuthGuard implements CanActivate {
     private readonly tokens: TokenService,
     private readonly db: PlatformPrisma,
     private readonly rbac: RbacService,
+    private readonly assistantTokens: AssistantTokenService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -37,7 +41,10 @@ export class AuthGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request>();
     const header = req.headers.authorization;
     const token = header?.startsWith('Bearer ') ? header.slice(7) : undefined;
-    const claims = token ? this.tokens.verifyAccess(token) : null;
+    const access = token ? this.tokens.verifyAccess(token) : null;
+    // Not a portal access token: perhaps an assistant token (ES256), which stands in for a customer's own session.
+    const assistant = !access && token ? this.assistantTokens.verify(token) : null;
+    const claims = access ?? (assistant && { sub: assistant.sub, sid: assistant.sid, aud: 'customer' as const, mfa: false, pwc: false });
     if (!claims) throw new UnauthorizedException({ code: 'UNAUTHENTICATED', message: 'Please sign in.' });
 
     // Revocation check on every request: logout, password reset and admin suspension take effect immediately.
@@ -71,8 +78,18 @@ export class AuthGuard implements CanActivate {
       mustChangePassword: claims.pwc,
       platformRoleKey,
       platformPermissions,
+      ...(assistant ? { assistantTenantId: assistant.tid } : {}),
     };
     req.user = user;
+
+    // The assistant reads freely, but changes only what a route explicitly allows (see @AssistantAllowed).
+    if (assistant) {
+      const flag = this.reflector.getAllAndOverride<boolean | undefined>(ASSISTANT, targets);
+      const reads = req.method === 'GET' || req.method === 'HEAD';
+      if (flag === false || (flag !== true && !reads)) {
+        throw new ForbiddenException({ code: 'ASSISTANT_NOT_ALLOWED', message: 'The assistant cannot do this. Please do it yourself in the customer portal.' });
+      }
+    }
 
     // Incomplete sign-in (MFA enrolment pending for staff, or password change required).
     const incomplete = user.mustChangePassword || (user.portal === 'admin' && !user.mfaVerified);

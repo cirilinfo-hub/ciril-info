@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net';
 
 export interface RcCall { method: string; path: string; params: Record<string, string[]> }
 interface Held { orderid: number; status: string; endtime: number; locked: boolean; domsecret?: string; ns: string[]; contactId?: string }
+export interface ZoneRecord { type: string; host: string; value: string; ttl: number; priority?: number; port?: number; weight?: number }
 interface Contact { id: string; name: string; company: string; email: string; city: string; phoneCc: string; phone: string }
 
 const CLASS_KEYS: Record<string, string> = { com: 'domcno', net: 'dotnet', org: 'domorg', in: 'dotin', 'co.in': 'thirdleveldotin' };
@@ -22,6 +23,10 @@ export class FakeResellerClub {
   /** Names in our account. */
   owned = new Map<string, Held>();
   contacts = new Map<string, Contact>();
+  /** DNS zones switched on with dns/activate.json, by domain. */
+  zones = new Map<string, ZoneRecord[]>();
+  /** What a new zone's own NS records say. Like the real service, these are not the servers that answer for it. */
+  zoneNs = ['ns1.brokenns.test', 'ns2.brokenns.test'];
   /** Reseller cost per product key, for one year. */
   costs = new Map<string, { addnewdomain: number; renewdomain: number; addtransferdomain?: number }>([
     ['domcno', { addnewdomain: 899.5, renewdomain: 1049, addtransferdomain: 899.5 }],
@@ -57,6 +62,7 @@ export class FakeResellerClub {
 
   reset() {
     this.calls = [];
+    this.zones.clear();
     this.failing.clear();
     this.rejectAuth = false;
     this.cloudflareBlock = false;
@@ -199,6 +205,27 @@ export class FakeResellerClub {
         found[1].contactId = one('reg-contact-id');
         return ack(found[1].orderid, 'ModContact');
       }
+      case 'domains/orderid.json': {
+        const h = this.owned.get(one('domain-name'));
+        if (!h) return error(`Website doesn't exist for ${one('domain-name')}`);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(String(h.orderid));
+      }
+      case 'dns/activate.json': {
+        const found = byOrder(one('order-id'));
+        if (!found) return error('No Entity found');
+        if (!this.zones.has(found[0])) this.zones.set(found[0], this.zoneNs.map((value) => ({ type: 'NS', host: '@', value, ttl: 38400 })));
+        return send(200, { status: 'Success', msg: 'Zone Added Successfully.', zoneid: '1', orderid: String(found[1].orderid) });
+      }
+      case 'dns/manage/search-records.json': {
+        if (!one('type')) return error('Required parameter missing: type');
+        const zone = this.zones.get(one('domain-name'));
+        if (!zone) return error(`No zone found for ${one('domain-name')}`);
+        const rows = zone.filter((r) => r.type === one('type'));
+        const out: Record<string, unknown> = { recsonpage: String(rows.length), recsindb: String(rows.length) };
+        rows.forEach((r, i) => { out[String(i + 1)] = { type: r.type, host: r.host, value: r.value, timetolive: String(r.ttl), status: 'Active', ...(r.priority !== undefined ? { priority: String(r.priority) } : {}), ...(r.port !== undefined ? { port: String(r.port), weight: String(r.weight) } : {}) }; });
+        return send(200, out);
+      }
       case 'products/reseller-cost-price.json': {
         const out: Record<string, Record<string, Record<string, string>>> = {};
         for (const [key, c] of this.costs) {
@@ -206,8 +233,31 @@ export class FakeResellerClub {
         }
         return send(200, out);
       }
-      default:
-        return error(`Unknown API call ${path}`, 404);
+      default: {
+        const m = /^dns\/manage\/(add|update|delete)-(ipv4|ipv6|cname|mx|txt|ns|srv)-record\.json$/.exec(path);
+        if (!m) return error(`Unknown API call ${path}`, 404);
+        if (req.method !== 'POST') return error('Method Not Allowed. Use POST');
+        const [, op, kind] = m;
+        const type = { ipv4: 'A', ipv6: 'AAAA', cname: 'CNAME', mx: 'MX', txt: 'TXT', ns: 'NS', srv: 'SRV' }[kind!]!;
+        const zone = this.zones.get(one('domain-name'));
+        if (!zone) return error(`No zone found for ${one('domain-name')}`);
+        // Like the real service: an empty host means the domain itself when adding or updating, but a delete needs "@".
+        if (op === 'delete' && !one('host')) return error('Required parameter missing: host');
+        const host = one('host') || '@';
+        const failed = (msg: string) => send(200, { status: 'Failed', msg });
+        if (op !== 'delete' && Number(one('ttl')) < 7200) return failed('ttl : TTL should not be less than 7200.');
+        const extra = () => ({ ...(params.priority ? { priority: Number(one('priority')) } : {}), ...(params.port ? { port: Number(one('port')), weight: Number(one('weight')) } : {}) });
+        if (op === 'add') {
+          if (zone.some((r) => r.type === type && r.host === host && r.value === one('value'))) return failed('Record already exists');
+          zone.push({ type, host, value: one('value'), ttl: Number(one('ttl')), ...extra() });
+          return send(200, { status: 'Success', msg: 'Record added successfully.' });
+        }
+        const at = zone.findIndex((r) => r.type === type && r.host === host && r.value === (op === 'update' ? one('current-value') : one('value')));
+        if (at < 0) return failed('Record not found');
+        if (op === 'delete') zone.splice(at, 1);
+        else zone[at] = { type, host, value: one('new-value'), ttl: Number(one('ttl')), ...extra() };
+        return send(200, { status: 'Success', msg: `Record ${op}d successfully.` });
+      }
     }
   }
 }

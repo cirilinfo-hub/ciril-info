@@ -22,22 +22,24 @@ import { AdminPage } from '../shared/admin-page';
     td.num, th.num { text-align: right; white-space: nowrap; }
   `,
   template: `
-    <ci-page-head title="Tax rates" sub="The GST added to new invoices comes from the default rate. An invoice that has already been issued keeps the rate it was issued with, so changing a rate never rewrites the past.">
+    <ci-page-head title="Tax rates" sub="Customers in India pay the default GST rate. Customers abroad pay no Indian GST (an export under your LUT); add a rate for their country only once you have registered for its tax, for example Australian GST or Canadian GST/HST. Issued invoices keep their rate.">
       @if (canWrite()) { <button type="button" class="cf-btn cf-btn-primary" (click)="openNew()"><ci-icon name="plus" [size]="16" />Add a rate</button> }
     </ci-page-head>
     @if (toast(); as t) { <div class="cf-alert cf-alert-success" role="status"><ci-icon name="check-circle" /><span>{{ t }}</span></div> }
     @if (error() && !formOpen(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
     @if (!loading() && !hasDefault()) {
+      <!-- India needs a default GST rate; other countries are tax-free until a rate is added. -->
       <div class="cf-alert cf-alert-warning" role="status"><ci-icon name="warning" /><span>There is no default rate, so new invoices carry no tax. {{ canWrite() ? 'Add one, or make an existing rate the default.' : 'Ask someone with tax access to add one.' }}</span></div>
     }
 
     <div class="cf-table-wrap">
       <table class="cf-table">
-        <thead><tr><th scope="col">Name</th><th scope="col">Code</th><th scope="col" class="num">Rate</th><th scope="col">Status</th><th scope="col"><span class="cx-sr">Actions</span></th></tr></thead>
+        <thead><tr><th scope="col">Name</th><th scope="col">Where</th><th scope="col">Code</th><th scope="col" class="num">Rate</th><th scope="col">Status</th><th scope="col"><span class="cx-sr">Actions</span></th></tr></thead>
         <tbody>
           @for (t of rows(); track t.id) {
             <tr>
               <td>{{ t.name }}</td>
+              <td>{{ where(t) }}</td>
               <td>{{ t.code }}</td>
               <td class="num">{{ +t.rate }}%</td>
               <td>
@@ -53,7 +55,7 @@ import { AdminPage } from '../shared/admin-page';
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="5">@if (loading()) { <span class="ci-skeleton"></span> } @else { No tax rates yet. Add the GST rate you charge so invoices carry tax. }</td></tr>
+            <tr><td colspan="6">@if (loading()) { <span class="ci-skeleton"></span> } @else { No tax rates yet. Add the GST rate you charge so invoices carry tax. }</td></tr>
           }
         </tbody>
       </table>
@@ -63,6 +65,18 @@ import { AdminPage } from '../shared/admin-page';
       <ci-dialog [heading]="editing() ? 'Edit ' + editing()!.code : 'Add a tax rate'" [description]="editing() ? 'The code cannot be changed. Invoices already issued keep their rate.' : 'Rates apply to new invoices only.'" icon="percent" size="md" [dismissable]="false" (closed)="formOpen.set(false)">
         <form id="tax-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
+          @if (!editing()) {
+            <div class="two">
+              <ci-field label="Country" for="tx-country" [required]="true" hint="Whose tax this is.">
+                <select id="tx-country" class="cf-input" formControlName="country">@for (m of markets(); track m.country) { <option [value]="m.country">{{ m.name }}</option> }</select>
+              </ci-field>
+              @if (form.controls.country.value !== 'IN') {
+                <ci-field [label]="regionLabel()" for="tx-region" [optional]="true" hint="Only for a rate that differs there, such as Ontario's HST.">
+                  <select id="tx-region" class="cf-input" formControlName="region"><option value="">The whole country</option>@for (r of regions(); track r.code) { <option [value]="r.code">{{ r.name }}</option> }</select>
+                </ci-field>
+              }
+            </div>
+          }
           <ci-field label="Name" for="tx-name" [control]="form.controls.name" [required]="true" errorLabel="a name, such as GST" hint="Shown on invoices.">
             <input id="tx-name" class="cf-input" autocomplete="off" formControlName="name" [attr.aria-describedby]="describedBy('tx-name', form.controls.name, true)" />
           </ci-field>
@@ -76,7 +90,7 @@ import { AdminPage } from '../shared/admin-page';
               <input id="tx-rate" class="cf-input" inputmode="decimal" formControlName="rate" [attr.aria-describedby]="describedBy('tx-rate', form.controls.rate, true)" />
             </ci-field>
           </div>
-          @if (!editing()) { <label class="cf-check"><input type="checkbox" formControlName="isDefault" /><span>Use this as the default rate for new invoices</span></label> }
+          @if (!editing()) { <label class="cf-check"><input type="checkbox" formControlName="isDefault" /><span>Use this as the default rate for this country</span></label> }
         </form>
         <ng-container actions>
           <button type="button" class="cf-btn cf-btn-secondary" (click)="formOpen.set(false)">Cancel</button>
@@ -95,15 +109,31 @@ export class AdminTaxRatesPage extends AdminPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly formOpen = signal(false);
   protected readonly editing = signal<TaxRate | null>(null);
-  protected readonly hasDefault = computed(() => this.rows().some((t) => t.isDefault && t.isActive));
+  protected readonly hasDefault = computed(() => this.rows().some((t) => t.isDefault && t.isActive && t.country === 'IN'));
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, Validators.maxLength(80)]],
     code: ['', [Validators.required, Validators.pattern(/^[A-Za-z]{2,16}$/)]],
     rate: ['', [Validators.required, Validators.pattern(/^\d{1,3}(\.\d{1,3})?$/), Validators.max(100)]],
     isDefault: [false],
+    country: ['IN'],
+    region: [''],
   });
+  protected readonly markets = signal<Awaited<ReturnType<AdminLaunchApi['markets']>>>([]);
+  private readonly chosen = signal('IN');
+  protected readonly regions = computed(() => this.markets().find((m) => m.country === this.chosen())?.regions ?? []);
+  protected readonly regionLabel = computed(() => this.markets().find((m) => m.country === this.chosen())?.regionLabel ?? 'Region');
+  protected where(t: TaxRate) {
+    const m = this.markets().find((x) => x.country === t.country);
+    const r = t.region ? m?.regions.find((x) => x.code === t.region)?.name ?? t.region : null;
+    return `${m?.name ?? t.country}${r ? ` · ${r}` : ''}`;
+  }
 
   ngOnInit() {
+    this.form.controls.country.valueChanges.subscribe((c) => {
+      this.chosen.set(c);
+      this.form.controls.region.setValue('');
+    });
+    void this.api.markets().then((m) => this.markets.set(m)).catch(() => undefined);
     return this.load();
   }
 
@@ -121,7 +151,7 @@ export class AdminTaxRatesPage extends AdminPage implements OnInit {
   protected openNew() {
     this.error.set(null);
     this.editing.set(null);
-    this.form.reset({ name: 'GST', code: '', rate: '', isDefault: false });
+    this.form.reset({ name: 'GST', code: '', rate: '', isDefault: false, country: 'IN', region: '' });
     this.form.controls.code.enable();
     this.formOpen.set(true);
   }
@@ -129,7 +159,7 @@ export class AdminTaxRatesPage extends AdminPage implements OnInit {
   protected openEdit(t: TaxRate) {
     this.error.set(null);
     this.editing.set(t);
-    this.form.reset({ name: t.name, code: t.code, rate: String(+t.rate), isDefault: t.isDefault });
+    this.form.reset({ name: t.name, code: t.code, rate: String(+t.rate), isDefault: t.isDefault, country: t.country, region: t.region ?? '' });
     this.form.controls.code.disable();
     this.formOpen.set(true);
   }
@@ -141,7 +171,7 @@ export class AdminTaxRatesPage extends AdminPage implements OnInit {
     const current = this.editing();
     const ok = await this.run(async () => {
       if (current) await this.api.updateTaxRate(current.id, { name: v.name.trim(), rate: Number(v.rate) });
-      else await this.api.createTaxRate({ name: v.name.trim(), code: v.code.trim().toUpperCase(), rate: Number(v.rate), isDefault: v.isDefault });
+      else await this.api.createTaxRate({ name: v.name.trim(), code: v.code.trim().toUpperCase(), rate: Number(v.rate), isDefault: v.isDefault, country: v.country, ...(v.country !== 'IN' && v.region ? { region: v.region } : {}) });
     });
     if (ok) {
       this.formOpen.set(false);

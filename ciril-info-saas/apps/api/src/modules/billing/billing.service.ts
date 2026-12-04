@@ -15,7 +15,8 @@ import { AutoPayService } from './autopay.service.js';
 import { SavedCardsService } from './saved-cards.service.js';
 import { settleInvoicePayment } from './settlement.js';
 import { nextInvoiceNumber } from './numbering.js';
-import { readSeller } from './seller.js';
+import { buyerSnapshot, readSeller } from './seller.js';
+import { type TaxChoice, taxFor, taxSnapshot } from './tax.js';
 
 const DUE_DAYS = 7;
 const UNPAID: InvoiceStatus[] = ['ISSUED', 'OVERDUE', 'PARTIALLY_PAID'];
@@ -44,8 +45,15 @@ export class BillingService {
     this.portalUrl = config.get('CUSTOMER_PORTAL_URL', { infer: true }).replace(/\/$/, '');
   }
 
-  /** Plan + current price + configured tax, or a precise client error. */
-  private async price(tx: Tx, dto: QuoteDto) {
+  /** Who is buying: their currency picks the price, their country (and state or province) the tax. */
+  private async buyer(tx: Tx, tenantId: string) {
+    const account = await tx.customerAccount.findUnique({ where: { tenantId } });
+    const address = await tx.customerAddress.findFirst({ where: { tenantId }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
+    return { account, address, currency: account?.currency ?? 'INR', country: account?.country ?? 'IN' };
+  }
+
+  /** Plan + current price in the buyer's currency + the tax for where they are, or a precise client error. */
+  private async price(tx: Tx, dto: QuoteDto, buyer: { currency: string; country: string; region: string | null }) {
     const [productSlug, planSlug] = dto.planRef?.split('/') ?? [];
     const plan = await tx.plan.findFirst({
       where: {
@@ -61,14 +69,22 @@ export class BillingService {
 
     const now = new Date();
     const version = await tx.pricingVersion.findFirst({
-      where: { planId: plan.id, billingCycle: dto.billingCycle, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
+      where: { planId: plan.id, billingCycle: dto.billingCycle, currency: buyer.currency, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
       orderBy: { effectiveFrom: 'desc' },
     });
-    if (!version) throw new ConflictException({ code: 'NO_PRICE', message: 'This plan is not sold for the selected billing period.' });
+    if (!version) {
+      const elsewhere = await tx.pricingVersion.count({ where: { planId: plan.id, billingCycle: dto.billingCycle, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] } });
+      throw new ConflictException(
+        elsewhere
+          ? { code: 'NO_PRICE_IN_CURRENCY', message: `This plan is not sold in ${buyer.currency} yet. Contact us and we will set it up for you.` }
+          : { code: 'NO_PRICE', message: 'This plan is not sold for the selected billing period.' },
+      );
+    }
 
-    // Tax comes only from rates configured in the admin portal. None configured means no tax is added.
-    const tax = await tx.taxRate.findFirst({ where: { isActive: true, isDefault: true, country: 'IN' }, orderBy: { createdAt: 'desc' } });
-    const taxPercent = tax ? Number(tax.rate.toString()) : 0;
+    // Tax comes only from rates configured in the admin portal: GST in India, the buyer's own tax abroad if we are
+    // registered there, otherwise none (an export of services).
+    const tax: TaxChoice = await taxFor(tx, buyer.country, buyer.region);
+    const taxPercent = tax.percent;
 
     // The coupon (if any) discounts the plan's first-term price, never the setup fee.
     const pricePaise = toPaise(version.price);
@@ -87,9 +103,10 @@ export class BillingService {
 
   quote(ctx: TenantContext, dto: QuoteDto) {
     return this.db.run(ctx, async (tx) => {
-      const p = await this.price(tx, dto);
+      const b = await this.buyer(tx, ctx.tenantId);
+      const p = await this.price(tx, dto, { currency: b.currency, country: b.country, region: b.address?.stateCode ?? null });
       return {
-        planId: p.plan.id, planName: p.plan.name, billingCycle: dto.billingCycle, currency: p.currency, taxName: p.tax?.name ?? null, couponCode: p.coupon?.code ?? null,
+        planId: p.plan.id, planName: p.plan.name, billingCycle: dto.billingCycle, currency: p.currency, taxName: p.tax.name, exportSale: p.tax.export, couponCode: p.coupon?.code ?? null,
         /** How many renewals the coupon also discounts: 0 for the first term only, a number, or null for every renewal. */
         couponRenewals: p.coupon ? p.coupon.renewals : 0,
         ...p.totals,
@@ -111,13 +128,11 @@ export class BillingService {
 
   private placeOrder(ctx: TenantContext, dto: QuoteDto, meta: RequestMeta, seller: Prisma.InputJsonObject, onReserve: (couponId: string) => void) {
     return this.db.run(ctx, async (tx) => {
-      const account = await tx.customerAccount.findUnique({ where: { tenantId: ctx.tenantId } });
+      const { account, address } = await this.buyer(tx, ctx.tenantId);
       if (!account) throw new ConflictException({ code: 'NO_BILLING_PROFILE', message: 'Complete your billing details before ordering.' });
-
-      const p = await this.price(tx, dto);
-      const address = await tx.customerAddress.findFirst({ where: { tenantId: ctx.tenantId }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] });
       // A tax invoice needs the buyer's address (place of supply), so ordering requires one.
       if (!address) throw new ConflictException({ code: 'NO_BILLING_ADDRESS', message: 'Add a billing address in Organisation settings before ordering.' });
+      const p = await this.price(tx, dto, { currency: account.currency, country: account.country, region: address.stateCode });
       const now = new Date();
 
       // Reserve the coupon use atomically: two customers racing for the last redemption cannot both win.
@@ -149,11 +164,8 @@ export class BillingService {
           dueAt: new Date(now.getTime() + DUE_DAYS * 86_400_000),
           billingSnapshot: {
             seller,
-            buyer: {
-              accountNo: account.accountNo, name: account.companyName, email: account.billingEmail, gstin: account.gstin,
-              address: { line1: address.line1, line2: address.line2, city: address.city, state: address.state, stateCode: address.stateCode, postalCode: address.postalCode, country: address.country },
-            },
-            tax: p.tax ? { name: p.tax.name, code: p.tax.code, rate: p.tax.rate.toString() } : null,
+            buyer: buyerSnapshot(account, address),
+            tax: taxSnapshot(p.tax, (seller as { lut?: string }).lut),
             coupon: p.coupon ? { code: p.coupon.code, discount: p.totals.discountTotal, renewals: p.coupon.renewals } : null,
           },
           items: {
@@ -213,7 +225,8 @@ export class BillingService {
         /** Stripe is connected too: the customer may pay with an international card. */
         stripe: Boolean(this.gateway.stripe),
         /** Whether a card can be saved when paying, whether one is already saved, and when this invoice will be charged to it. */
-        cards: { available: this.cards.available, saved: Boolean(live), autoPay: planned ? { card: planned.card, on: planned.on.toISOString() } : null },
+        // Razorpay saves cards and charges them automatically in rupees only, so outside INR a card cannot be saved.
+        cards: { available: this.cards.available && invoice.currency === 'INR', saved: Boolean(live), autoPay: planned ? { card: planned.card, on: planned.on.toISOString() } : null },
       };
     });
   }
@@ -263,6 +276,7 @@ export class BillingService {
         throw new ConflictException({ code: 'INVOICE_NOT_PAYABLE', message: invoice.status === 'PAID' ? 'This invoice is already paid.' : 'This invoice cannot be paid.' });
       }
 
+      if (customerId && invoice.currency !== 'INR') throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: `Cards can be saved for automatic payments in INR only. Pay this ${invoice.currency} invoice without saving the card.` });
       const outstanding = toPaise(invoice.total.toString()) - toPaise(invoice.amountPaid.toString());
       if (useStripe) return this.startStripeCheckout(tx, ctx, invoice, outstanding);
       if (this.gateway.mode === 'hosted') return this.startCheckout(tx, ctx, invoice, outstanding, customerId);

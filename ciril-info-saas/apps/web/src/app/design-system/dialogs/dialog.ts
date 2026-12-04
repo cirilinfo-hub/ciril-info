@@ -20,6 +20,8 @@ let seq = 0;
  * labelled by its title, focus moves inside on open, Tab is trapped, Escape and
  * the close button emit `closed`, and focus returns to the opener afterwards.
  * Render it conditionally: @if (open()) { <ci-dialog …> }.
+ * The element moves itself to the end of <body> so no page styling (an animated
+ * or clipped ancestor) can trap the fixed overlay; Angular still removes it on close.
  */
 @Component({
   selector: 'ci-dialog',
@@ -57,9 +59,12 @@ export class Dialog implements OnDestroy {
   private readonly doc = inject(DOCUMENT);
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
   private readonly opener = this.doc.activeElement as HTMLElement | null;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
     afterNextRender(() => {
+      // Angular places the element inside the page after construction, so move it here, once it is rendered.
+      if (this.host.parentElement !== this.doc.body) this.doc.body.appendChild(this.host);
       this.doc.body.style.overflow = 'hidden';
       const first = this.panel().nativeElement.querySelector<HTMLElement>('[autofocus], input, select, textarea, button:not(.cf-close)');
       (first ?? this.panel().nativeElement.querySelector<HTMLElement>('button'))?.focus();
@@ -68,6 +73,8 @@ export class Dialog implements OnDestroy {
 
   ngOnDestroy() {
     this.doc.body.style.overflow = '';
+    // Angular removes the element too; this covers the case where it is no longer where Angular left it.
+    this.host.remove();
     this.opener?.focus?.();
   }
 

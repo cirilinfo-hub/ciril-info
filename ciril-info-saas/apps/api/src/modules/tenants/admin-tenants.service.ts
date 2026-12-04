@@ -9,6 +9,8 @@ import { randomToken, sha256Hex } from '../../common/security/crypto.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser, RequestMeta } from '../auth/auth.types.js';
 import { MailService } from '../mail/mail.service.js';
+import { currencyFor } from '../../common/geo/markets.js';
+import { changeCountry, checkTaxId } from './country.js';
 import type { AdminCreateTenantDto, AdminTenantListQuery, AdminUpdateTenantDto } from './tenants.dto.js';
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 60) || 'org';
@@ -110,7 +112,7 @@ export class AdminTenantsService {
               name: dto.name,
               slug: `${slugify(dto.name)}-${randomToken(3).toLowerCase().replace(/[^a-z0-9]/g, '')}`,
               status: 'ACTIVE',
-              customerAccount: { create: { accountNo: `CI-${randomInt(100_000, 1_000_000)}`, billingEmail: email, companyName: dto.name, phone: dto.phone ?? null } },
+              customerAccount: { create: { accountNo: `CI-${randomInt(100_000, 1_000_000)}`, billingEmail: email, companyName: dto.name, phone: dto.phone ?? null, country: dto.country ?? 'IN', currency: currencyFor(dto.country ?? 'IN') } },
             },
             select: { id: true, name: true },
           });
@@ -141,9 +143,11 @@ export class AdminTenantsService {
 
   async update(actor: AuthUser, id: string, dto: AdminUpdateTenantDto, meta: RequestMeta) {
     await this.get(id);
-    const { name, ...account } = dto;
+    const { name, country, ...account } = dto;
     await this.db.$transaction(async (tx) => {
       if (name !== undefined) await tx.tenant.update({ where: { id }, data: { name } });
+      if (country) await changeCountry(tx, id, country);
+      if (account.taxId !== undefined) account.taxId = checkTaxId((await tx.customerAccount.findUniqueOrThrow({ where: { tenantId: id }, select: { country: true } })).country, account.taxId);
       if (Object.keys(account).length) {
         await tx.customerAccount.update({ where: { tenantId: id }, data: { ...account, billingEmail: account.billingEmail?.toLowerCase() } });
       }

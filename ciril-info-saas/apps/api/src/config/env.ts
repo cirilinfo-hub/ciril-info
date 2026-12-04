@@ -43,6 +43,20 @@ export const envSchema = z
     JWT_ACCESS_SECRET: z.string().min(32),
     JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    /**
+     * AI assistant: an EC P-256 private key (PEM, base64-encoded onto one line) that signs short-lived ES256 "assistant
+     * tokens" for signed-in customers. Its public key is published at /.well-known/jwks.json. Empty: the assistant
+     * cannot act for customers (guest chat still works). Generate one with:
+     *   openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt | base64 -w0
+     */
+    ASSISTANT_JWT_PRIVATE_KEY: z
+      .string()
+      .trim()
+      .default('')
+      .refine((v) => !v || Buffer.from(v, 'base64').toString('utf8').includes('PRIVATE KEY'), 'must be a PEM private key, base64-encoded'),
+    /** The audience the AI agent gateway expects in assistant tokens. */
+    ASSISTANT_JWT_AUDIENCE: z.string().trim().min(1).default('cirilinfo-assistant'),
+    ASSISTANT_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
     DATA_ENCRYPTION_KEY: z
       .string()
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64-encoded'),
@@ -103,7 +117,7 @@ export const envSchema = z
     /** manual: no panel is called; each task goes to staff, who do it by hand and mark it done. */
     HOSTING_PROVIDER: z.enum(['mock', 'manual', 'cpanel', 'plesk', 'servers']).default('mock'),
     /** Where DNS zones live. mock keeps them in memory (development only); cpanel edits the zones on the WHM server below; none switches customer DNS editing off. */
-    DNS_PROVIDER: z.enum(['mock', 'cpanel', 'none']).default('mock'),
+    DNS_PROVIDER: z.enum(['mock', 'cpanel', 'resellerclub', 'none']).default('mock'),
     /** cPanel/WHM. The token goes in the server's .env only, never in chat, git or a screenshot. */
     CPANEL_HOST: z.string().trim().default(''),
     CPANEL_PORT: z.coerce.number().int().positive().default(2087),
@@ -129,6 +143,8 @@ export const envSchema = z
     RESELLERCLUB_ENV: z.enum(['test', 'live']).default('test'),
     /** Tests only: a pretend ResellerClub server. */
     RESELLERCLUB_API_BASE: z.string().trim().default(''),
+    /** DNS_PROVIDER=resellerclub: comma-separated nameservers that serve ResellerClub's DNS zones; domains are delegated to these. */
+    RESELLERCLUB_DNS_NAMESERVERS: z.string().trim().default('dns1.resellerclub.com,dns2.resellerclub.com,dns3.resellerclub.com,dns4.resellerclub.com'),
     /** Comma-separated nameservers for new registrations, for example your hosting server's. Empty: the registrar account's defaults. */
     REGISTRAR_NAMESERVERS: z.string().trim().default(''),
     /** The most one ending may cost per year at the registrar, in the registrar account's currency (rupees). Dearer ones go to staff. */
@@ -197,6 +213,9 @@ export const envSchema = z
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'required when HOSTING_PROVIDER=plesk' });
       }
       if (env.NODE_ENV === 'production' && env.PLESK_TLS === 'off') ctx.addIssue({ code: 'custom', path: ['PLESK_TLS'], message: 'production must talk to Plesk over HTTPS' });
+    }
+    if (env.DNS_PROVIDER === 'resellerclub' && env.REGISTRAR_PROVIDER !== 'resellerclub') {
+      ctx.addIssue({ code: 'custom', path: ['DNS_PROVIDER'], message: 'resellerclub DNS hosts only domains registered through ResellerClub: set REGISTRAR_PROVIDER=resellerclub' });
     }
     if (env.REGISTRAR_PROVIDER === 'resellerclub') {
       for (const key of ['RESELLERCLUB_RESELLER_ID', 'RESELLERCLUB_API_KEY', 'RESELLERCLUB_CUSTOMER_ID'] as const) {

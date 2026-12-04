@@ -22,10 +22,11 @@ export class PlanChangeService {
     this.production = config.get('NODE_ENV', { infer: true }) === 'production';
   }
 
-  private async currentVersion(tx: Tx, planId: string, cycle: BillingCycle) {
+  /** The plan's current price for this billing period, in the subscription's own currency. */
+  private async currentVersion(tx: Tx, planId: string, cycle: BillingCycle, currency: string) {
     const now = new Date();
     return tx.pricingVersion.findFirst({
-      where: { planId, billingCycle: cycle, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
+      where: { planId, billingCycle: cycle, currency, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
       orderBy: { effectiveFrom: 'desc' },
       select: { id: true, price: true, renewalPrice: true, currency: true },
     });
@@ -36,7 +37,7 @@ export class PlanChangeService {
     const sub = await tx.subscription.findUnique({
       where: { id },
       select: {
-        id: true, status: true, billingCycle: true, autoRenew: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, scheduledPlanId: true,
+        id: true, status: true, billingCycle: true, currency: true, autoRenew: true, cancelAtPeriodEnd: true, currentPeriodEnd: true, scheduledPlanId: true,
         items: { select: { planId: true, plan: { select: { productId: true } } }, take: 1 },
       },
     });
@@ -64,7 +65,7 @@ export class PlanChangeService {
       });
       const out = [];
       for (const p of plans) {
-        const v = await this.currentVersion(tx, p.id, sub.billingCycle);
+        const v = await this.currentVersion(tx, p.id, sub.billingCycle, sub.currency);
         if (v) out.push({ planId: p.id, name: p.name, description: p.description, renewalPrice: v.renewalPrice.toString(), currency: v.currency, isCurrent: p.id === planId });
       }
       return { billingCycle: sub.billingCycle, scheduledPlanId: sub.scheduledPlanId, plans: out };
@@ -89,7 +90,7 @@ export class PlanChangeService {
       if (!target || (target.isSample && this.production)) throw new NotFoundException({ code: 'PLAN_NOT_FOUND', message: 'This plan is not available.' });
       if (target.productId !== productId) throw new ConflictException({ code: 'PLAN_CHANGE_INVALID', message: 'You can only switch between plans of the same product.' });
       if (target.id === planId) throw new ConflictException({ code: 'PLAN_CHANGE_INVALID', message: 'You are already on this plan.' });
-      if (!(await this.currentVersion(tx, target.id, sub.billingCycle))) {
+      if (!(await this.currentVersion(tx, target.id, sub.billingCycle, sub.currency))) {
         throw new ConflictException({ code: 'NO_PRICE', message: 'This plan is not sold for your billing period.' });
       }
 
