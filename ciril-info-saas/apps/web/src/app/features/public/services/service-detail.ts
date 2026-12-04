@@ -21,6 +21,21 @@ const SERVICE_PRODUCT_TYPES: Record<string, string[]> = {
   'digital-marketing': ['SEO', 'DIGITAL_MARKETING'],
 };
 
+/** How each service page introduces its packages: one-time builds read differently from monthly plans. */
+const PACKAGE_INTRO: Record<string, { heading: string; highlight: string; lead: string }> = {
+  'web-design': { heading: 'Fixed-Price', highlight: 'Packages', lead: 'One payment for design and build. Prices are shown in your currency; tax is added where it applies.' },
+  'web-development': {
+    heading: 'Development and',
+    highlight: 'Care Plans',
+    lead: 'Prepaid developer hours for custom work, scoped with you before we start, and monthly care plans you can cancel at any time (effective at the end of the paid period). Tax is added where it applies.',
+  },
+  'digital-marketing': {
+    heading: 'Monthly',
+    highlight: 'Plans',
+    lead: 'SEO and marketing plans billed monthly. Cancel at any time, effective at the end of the paid month. Advertising spend is paid separately. Tax is added where it applies.',
+  },
+};
+
 /** One service in depth (design: /services/:slug). */
 @Component({
   selector: 'ci-service-detail',
@@ -64,9 +79,9 @@ const SERVICE_PRODUCT_TYPES: Record<string, string[]> = {
         <ci-plans-explorer
           [products]="packages()"
           overline="Packages"
-          heading="Fixed-Price"
-          highlight="Packages"
-          lead="One payment for design and build. Prices are shown in your currency; tax is added where it applies."
+          [heading]="intro().heading"
+          [highlight]="intro().highlight"
+          [lead]="intro().lead"
           [quoteService]="s.slug"
         />
       }
@@ -161,6 +176,7 @@ export class ServiceDetail {
     const types = SERVICE_PRODUCT_TYPES[this.slug()] ?? [];
     return (this.catalog() ?? []).filter((p) => types.includes(p.type) && p.plans.length);
   });
+  protected readonly intro = computed(() => PACKAGE_INTRO[this.slug()] ?? PACKAGE_INTRO['web-design']!);
   protected readonly idx = computed(() => Math.max(0, SERVICES.findIndex((s) => s.slug === this.slug())));
   protected readonly number = computed(() => String(this.idx() + 1).padStart(2, '0'));
   protected readonly related = computed(() => {

@@ -18,6 +18,14 @@ describe('service orders', () => {
     expect(notify).toHaveBeenCalledWith('subscriptions:write', expect.objectContaining({ type: 'service.order', title: 'New Website Design order: Business Website', link: '/subscriptions' }));
   });
 
+  it('tells staff what to do for business email and WordPress hosting', async () => {
+    for (const [type, step] of [['BUSINESS_EMAIL', 'Create their mailboxes'], ['WORDPRESS_HOSTING', 'install WordPress']] as const) {
+      const { handler, notify } = setup(type);
+      expect(await handler.handle('subscription.activated', { subscriptionId: 's1', renewal: false })).toBe(true);
+      expect(notify.mock.calls[0]![1].body).toContain(step);
+    }
+  });
+
   it('stays quiet for hosting, renewals, other events and missing subscriptions', async () => {
     for (const [type, event, renewal] of [['WEB_HOSTING', 'subscription.activated', false], ['WEBSITE_DESIGN', 'subscription.activated', true], ['WEBSITE_DESIGN', 'subscription.cancelled', false], [null, 'subscription.activated', false]] as const) {
       const { handler, notify } = setup(type);
