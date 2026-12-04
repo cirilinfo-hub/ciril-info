@@ -7,13 +7,18 @@ import type { RequestMeta, TenantContext } from '../../auth/auth.types.js';
 import { ProvisioningError } from '../../hosting/providers/hosting-provider.js';
 import { CpanelDnsProvider } from './cpanel-dns.provider.js';
 import type { DnsProvider } from './dns-provider.js';
-import { type DnsRecord, type DnsRecordInput, checkRecord, isReadonly, recordId } from './dns-rules.js';
+import { DNS_TYPES, type DnsRecord, type DnsRecordInput, TTL_MIN, checkRecord, isReadonly, recordId } from './dns-rules.js';
 import { MockDnsProvider } from './mock-dns.provider.js';
 import { NoDnsProvider } from './no-dns.provider.js';
+import { ResellerClubDnsProvider } from './resellerclub-dns.provider.js';
+import { RESELLERCLUB_LIVE, RESELLERCLUB_TEST } from '../providers/resellerclub-registrar.provider.js';
 
 const ORDER = ['NS', 'A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'CAA'];
 
-/** Picks where zones live from DNS_PROVIDER: "mock" (in memory, test mode), "cpanel" (WHM), or "none" (customer DNS editing is off). */
+/**
+ * Picks where zones live from DNS_PROVIDER: "mock" (in memory, test mode), "cpanel" (WHM), "resellerclub" (ResellerClub's free DNS
+ * for domains registered there), or "none" (customer DNS editing is off).
+ */
 @Injectable()
 export class DnsGateway {
   readonly provider: DnsProvider;
@@ -24,6 +29,13 @@ export class DnsGateway {
       this.provider = new CpanelDnsProvider({
         host: config.get('CPANEL_HOST', { infer: true }), port: config.get('CPANEL_PORT', { infer: true }), user: config.get('CPANEL_USER', { infer: true }),
         token: config.get('CPANEL_API_TOKEN', { infer: true }), tls: config.get('CPANEL_TLS', { infer: true }),
+      });
+    } else if (which === 'resellerclub') {
+      const custom = config.get('RESELLERCLUB_API_BASE', { infer: true });
+      this.provider = new ResellerClubDnsProvider({
+        resellerId: config.get('RESELLERCLUB_RESELLER_ID', { infer: true }),
+        apiKey: config.get('RESELLERCLUB_API_KEY', { infer: true }),
+        baseUrl: custom || (config.get('RESELLERCLUB_ENV', { infer: true }) === 'live' ? RESELLERCLUB_LIVE : RESELLERCLUB_TEST),
       });
     } else if (which === 'none') {
       this.provider = new NoDnsProvider();
@@ -80,13 +92,23 @@ export class DnsService {
 
   async list(ctx: TenantContext, id: string) {
     const d = await this.domainOf(ctx, id);
-    return { domain: d.name, records: await this.zone(d.name) };
+    const p = this.gateway.provider;
+    // What the DNS service accepts, so the form offers only that.
+    return { domain: d.name, records: await this.zone(d.name), minTtl: Math.max(TTL_MIN, p.minTtl ?? TTL_MIN), types: [...(p.types ?? DNS_TYPES)] };
+  }
+
+  /** The record as the DNS service will store it: a TTL below its minimum is raised; a type it lacks is refused here. */
+  private fit(record: DnsRecordInput): DnsRecordInput {
+    const p = this.gateway.provider;
+    if (p.types && !p.types.includes(record.type)) throw new BadRequestException({ code: 'INVALID_DNS_RECORD', message: `${record.type} records are not available for this domain.` });
+    return p.minTtl && record.ttl < p.minTtl ? { ...record, ttl: p.minTtl } : record;
   }
 
   async create(ctx: TenantContext, id: string, input: DnsRecordInput, meta: RequestMeta) {
     const d = await this.domainOf(ctx, id);
     const checked = checkRecord(input, d.name, await this.zone(d.name));
     if (!checked.ok) throw new BadRequestException({ code: 'INVALID_DNS_RECORD', message: checked.message });
+    checked.record = this.fit(checked.record);
     try {
       await this.gateway.provider.add(d.name, checked.record);
     } catch (e) {
@@ -104,6 +126,7 @@ export class DnsService {
     if (current.readonly) throw new ForbiddenException({ code: 'DNS_RECORD_READONLY', message: 'This record is needed for the domain to work and cannot be changed here.' });
     const checked = checkRecord(input, d.name, zone.filter((r) => r.id !== current.id));
     if (!checked.ok) throw new BadRequestException({ code: 'INVALID_DNS_RECORD', message: checked.message });
+    checked.record = this.fit(checked.record);
     if (recordId(checked.record) === current.id && checked.record.ttl === current.ttl) return current; // nothing changed
     try {
       await this.gateway.provider.update(d.name, this.plain(current), checked.record);

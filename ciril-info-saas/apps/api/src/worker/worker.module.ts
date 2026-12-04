@@ -1,5 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
+import { DnsGateway } from '../modules/domains/dns/dns.service.js';
+import { DomainDnsSetupService } from '../modules/domains/dns/domain-dns-setup.service.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import { type Env, validateEnv } from '../config/env.js';
@@ -67,7 +69,7 @@ import { EVENTS_QUEUE, OutboxRelayService } from './outbox-relay.service.js';
     DatabaseModule,
   ],
   providers: [OutboxRelayService, EventsProcessor, AuditService, MailService, StaffNotifier, PaymentGateway, SavedCardsService, PaymentSettlementService, AutoPayService, BillingLifecycleService, BillingLifecycleRunner, HostingGateway, HostingJobsService, HostingEventsHandler, HostingProvisionerRunner, DomainEventsHandler, ServiceOrdersHandler,
-    RegistrarGateway, AdminRegistrationsService, RegistrarAutomationService, TldCostSyncService, TldCostSyncRunner, AdminQuotesService, FollowUpRemindersService,
+    RegistrarGateway, DnsGateway, DomainDnsSetupService, AdminRegistrationsService, RegistrarAutomationService, TldCostSyncService, TldCostSyncRunner, AdminQuotesService, FollowUpRemindersService,
     { provide: DOMAIN_SECRET_BOX, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => new SecretBox(config.get('DATA_ENCRYPTION_KEY', { infer: true })) },
   ],
 })

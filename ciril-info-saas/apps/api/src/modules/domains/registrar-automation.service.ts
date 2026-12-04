@@ -3,6 +3,7 @@ import type { SecretBox } from '../../common/security/crypto.js';
 import { PlatformPrisma } from '../../database/prisma-clients.js';
 import type { RequestMeta } from '../auth/auth.types.js';
 import { AdminRegistrationsService } from './admin-registrations.service.js';
+import { DomainDnsSetupService } from './dns/domain-dns-setup.service.js';
 import { addYears } from './domain-rules.js';
 import { type RegistrantContact, type RegistrationConsent, RegistrarError } from './providers/registrar-provider.js';
 import { RegistrarGateway } from './registrar-gateway.js';
@@ -40,6 +41,7 @@ export class RegistrarAutomationService {
     private readonly gateway: RegistrarGateway,
     private readonly admin: AdminRegistrationsService,
     @Inject(DOMAIN_SECRET_BOX) private readonly box: SecretBox,
+    private readonly dnsSetup: DomainDnsSetupService,
   ) {}
 
   get automated(): boolean {
@@ -57,6 +59,8 @@ export class RegistrarAutomationService {
       // The registrar's end date if it gave a sensible one, otherwise the paid years from today.
       const expiresAt = r.expiresAt && r.expiresAt > now ? r.expiresAt : addYears(now, d.years);
       await this.admin.complete(opts.actor ?? null, domainId, { expiresAt, registrarRef: r.ref ?? undefined }, opts.meta);
+      // DNS on, and pointed at the hosting if it is ready. Never fails the registration: a problem goes to staff.
+      await this.dnsSetup.setUp(d.name);
       return { result: 'done' };
     }, (reason) => this.db.domain.updateMany({ where: { id: domainId, status: 'PENDING_REGISTRATION' }, data: { failureReason: reason } }));
   }

@@ -117,7 +117,7 @@ export const envSchema = z
     /** manual: no panel is called; each task goes to staff, who do it by hand and mark it done. */
     HOSTING_PROVIDER: z.enum(['mock', 'manual', 'cpanel', 'plesk', 'servers']).default('mock'),
     /** Where DNS zones live. mock keeps them in memory (development only); cpanel edits the zones on the WHM server below; none switches customer DNS editing off. */
-    DNS_PROVIDER: z.enum(['mock', 'cpanel', 'none']).default('mock'),
+    DNS_PROVIDER: z.enum(['mock', 'cpanel', 'resellerclub', 'none']).default('mock'),
     /** cPanel/WHM. The token goes in the server's .env only, never in chat, git or a screenshot. */
     CPANEL_HOST: z.string().trim().default(''),
     CPANEL_PORT: z.coerce.number().int().positive().default(2087),
@@ -211,6 +211,9 @@ export const envSchema = z
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'required when HOSTING_PROVIDER=plesk' });
       }
       if (env.NODE_ENV === 'production' && env.PLESK_TLS === 'off') ctx.addIssue({ code: 'custom', path: ['PLESK_TLS'], message: 'production must talk to Plesk over HTTPS' });
+    }
+    if (env.DNS_PROVIDER === 'resellerclub' && env.REGISTRAR_PROVIDER !== 'resellerclub') {
+      ctx.addIssue({ code: 'custom', path: ['DNS_PROVIDER'], message: 'resellerclub DNS hosts only domains registered through ResellerClub: set REGISTRAR_PROVIDER=resellerclub' });
     }
     if (env.REGISTRAR_PROVIDER === 'resellerclub') {
       for (const key of ['RESELLERCLUB_RESELLER_ID', 'RESELLERCLUB_API_KEY', 'RESELLERCLUB_CUSTOMER_ID'] as const) {
