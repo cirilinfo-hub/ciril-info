@@ -17,6 +17,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { Icon } from '../../design-system/icon/icon';
 import { MAIN_NAV } from './site-nav';
+import { type CurrencyCode, SiteCurrency } from '../../core/markets/markets';
+import { PublicApi } from '../../features/public/shared/public-api';
 
 @Component({
   selector: 'ci-site-header',
@@ -33,6 +35,8 @@ import { MAIN_NAV } from './site-nav';
     .ci-signin-menu a { display: block; padding: 10px 14px; border-radius: var(--radius-md); color: var(--color-text-primary); font-weight: 600; text-decoration: none; line-height: 22px; }
     .ci-signin-menu a small { display: block; font-weight: 400; font-size: 13px; line-height: 20px; color: var(--color-text-secondary); text-decoration: none; }
     .ci-signin-menu a:hover, .ci-signin-menu a:focus-visible { background: var(--violet-50); }
+    .ci-cur { width: auto; min-height: 40px; padding: 6px 30px 6px 12px; font-weight: 600; }
+    .ci-cur-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; }
   `,
   template: `
     <header class="cx-header" [class.is-scrolled]="scrolled() || menuOpen()">
@@ -54,6 +58,12 @@ import { MAIN_NAV } from './site-nav';
           }
         </nav>
         <div class="cx-header-cta">
+          @if (cur.options().length > 1) {
+            <label for="site-cur" class="cx-sr">Show prices in</label>
+            <select id="site-cur" class="cf-input ci-cur" title="Show prices in" [value]="cur.currency()" (change)="setCurrency($any($event.target).value)">
+              @for (c of cur.options(); track c.code) { <option [value]="c.code" [selected]="c.code === cur.currency()">{{ c.label }}</option> }
+            </select>
+          }
           <div class="ci-signin">
             <button type="button" class="cf-btn cf-btn-tertiary" aria-haspopup="true" [attr.aria-expanded]="signinOpen()" aria-controls="signin-menu" (click)="signinOpen.set(!signinOpen())">
               Sign In <ci-icon name="chevron-down" [size]="16" />
@@ -94,6 +104,14 @@ import { MAIN_NAV } from './site-nav';
               /></a>
             }
           </nav>
+          @if (cur.options().length > 1) {
+            <div class="ci-cur-row">
+              <label for="site-cur-m">Show prices in</label>
+              <select id="site-cur-m" class="cf-input ci-cur" [value]="cur.currency()" (change)="setCurrency($any($event.target).value)">
+                @for (c of cur.options(); track c.code) { <option [value]="c.code" [selected]="c.code === cur.currency()">{{ c.label }}</option> }
+              </select>
+            </div>
+          }
           <a [href]="customerLogin" class="cf-btn cf-btn-secondary cf-btn-lg cf-btn-block">Customer Login</a>
           <a [href]="adminLogin" class="cf-btn cf-btn-secondary cf-btn-lg cf-btn-block">Admin Login</a>
           <a routerLink="/contact" class="cf-btn cf-btn-primary cf-btn-lg cf-btn-block"
@@ -106,6 +124,10 @@ import { MAIN_NAV } from './site-nav';
 })
 export class SiteHeader {
   protected readonly nav = MAIN_NAV;
+  protected readonly cur = inject(SiteCurrency);
+  protected setCurrency(c: CurrencyCode) {
+    this.cur.set(c);
+  }
   protected readonly menuOpen = signal(false);
   protected readonly signinOpen = signal(false);
   protected readonly customerLogin = `${RUNTIME_CONFIG.customerPortalUrl}/login`;
@@ -117,6 +139,8 @@ export class SiteHeader {
   private readonly sheet = viewChild<ElementRef<HTMLElement>>('sheet');
 
   constructor() {
+    // Loads the published catalogue once (it is cached) so the switcher offers only currencies we have prices in.
+    inject(PublicApi).catalog().pipe(takeUntilDestroyed()).subscribe();
     inject(Router)
       .events.pipe(
         filter((e) => e instanceof NavigationEnd),

@@ -18,6 +18,9 @@ export default defineConfig({
   globalSetup: './tests/support/global-setup.ts',
   use: {
     baseURL: WEB,
+    // The journeys are those of a customer in India (GSTIN, rupee plans). Sign-up guesses the country from the
+    // browser's time zone, and CI machines run in UTC, which would make every new customer American.
+    timezoneId: 'Asia/Kolkata',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

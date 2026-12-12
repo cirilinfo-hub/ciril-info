@@ -104,7 +104,7 @@ export class RazorpayProvider implements PaymentProvider {
           'content-type': 'application/json',
           ...extraHeaders,
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch {

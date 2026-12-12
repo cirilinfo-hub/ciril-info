@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
 import { PlatformPrisma, type Tx } from '../../database/prisma-clients.js';
 import type { Prisma, ProvisioningAction } from '../../generated/prisma/client.js';
+import { DomainDnsSetupService } from '../domains/dns/domain-dns-setup.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { StaffNotifier } from '../notifications/staff-notifier.service.js';
 import { HostingGateway } from './hosting-gateway.js';
@@ -81,6 +82,7 @@ export class HostingJobsService {
     private readonly staff: StaffNotifier,
     private readonly mail: MailService,
     config: ConfigService<Env, true>,
+    private readonly dnsSetup: DomainDnsSetupService,
   ) {
     this.portalUrl = config.get('CUSTOMER_PORTAL_URL', { infer: true }).replace(/\/$/, '');
   }
@@ -207,6 +209,8 @@ export class HostingJobsService {
         await this.db.hostingAccount.update({ where: { id: account.id }, data: { status: 'ACTIVE', panelUsername: outcome.panelUsername ?? account.panelUsername, provisionedAt: new Date(), suspendedAt: null, suspendReason: null } });
         await this.finishJob(jobId, 'SUCCEEDED', { server: outcome.serverName ?? null });
         await this.tellOwners(account.tenantId, { type: 'hosting.ready', title: `Your hosting for ${account.primaryDomain} is ready`, body: 'You can now manage it from your client area.', link: '/hosting' }, true, account.primaryDomain);
+        // A domain registered with us points at the new hosting. Never fails the job: a problem goes to staff.
+        await this.dnsSetup.setUp(account.primaryDomain);
         return;
       }
       case 'SUSPEND': {

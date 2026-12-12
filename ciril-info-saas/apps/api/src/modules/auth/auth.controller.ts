@@ -2,7 +2,7 @@ import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Query, Req, 
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import type { AuthUser, RequestMeta } from './auth.types.js';
+import type { AuthUser, RequestMeta, TenantContext } from './auth.types.js';
 import {
   ChangePasswordDto,
   EmailDto,
@@ -17,7 +17,9 @@ import {
   TokenDto,
 } from './auth.dto.js';
 import { AuthService, type LoginResult } from './auth.service.js';
-import { AllowIncompleteAuth, CurrentUser, Public, ReqMeta } from './decorators.js';
+import { AllowIncompleteAuth, CurrentTenant, CurrentUser, Public, ReqMeta, RequirePortal, RequireTenant } from './decorators.js';
+import { AssistantTokenService } from './assistant-token.service.js';
+import { PlatformPrisma } from '../../database/prisma-clients.js';
 import { SessionService, refreshCookieName } from './session.service.js';
 
 /**
@@ -39,6 +41,8 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
+    private readonly assistantTokens: AssistantTokenService,
+    private readonly db: PlatformPrisma,
   ) {}
 
   private respond(res: Response, r: LoginResult) {
@@ -169,6 +173,22 @@ export class AuthController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async mfaDisable(@CurrentUser() user: AuthUser, @Body() dto: MfaDisableDto, @ReqMeta() meta: RequestMeta) {
     await this.auth.mfaDisable(user, dto.code, dto.recoveryCode, meta);
+  }
+
+  /**
+   * A short-lived ES256 token for the AI assistant in the customer portal, for the organisation being viewed. The
+   * assistant's gateway checks it against /.well-known/jwks.json and uses it to call this API for the customer, with
+   * reads only plus the few actions marked @AssistantAllowed. An assistant token cannot get another one.
+   */
+  @RequirePortal('customer')
+  @RequireTenant()
+  @Post('assistant-token')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Token for the AI assistant to act for the signed-in customer (customer portal)' })
+  async assistantToken(@CurrentUser() user: AuthUser, @CurrentTenant() tenant: TenantContext) {
+    const u = await this.db.user.findUniqueOrThrow({ where: { id: user.id }, select: { firstName: true, lastName: true } });
+    return this.assistantTokens.sign({ sub: user.id, sid: user.sessionId, tid: tenant.tenantId, email: user.email, name: `${u.firstName} ${u.lastName}`.trim() });
   }
 
   @AllowIncompleteAuth()

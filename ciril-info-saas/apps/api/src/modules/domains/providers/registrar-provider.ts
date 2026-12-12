@@ -7,7 +7,7 @@ export type Availability = 'AVAILABLE' | 'TAKEN' | 'UNKNOWN';
  * when the registrar cannot be reached, and the caller then shows UNKNOWN.
  */
 export interface RegistrarProvider {
-  readonly id: 'MOCK' | string;
+  readonly id: string;
   /** Availability of fully qualified names such as "acme.com". */
   checkAvailability(domains: string[]): Promise<Record<string, Availability>>;
   readonly automation?: RegistrarAutomation;

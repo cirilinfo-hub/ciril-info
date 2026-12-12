@@ -127,6 +127,10 @@ export class AdminBillingApi {
   invoices(page: number, status: string, search: string) {
     return firstValueFrom(this.http.get<Paged<AdminInvoiceRow>>(`${this.base}/invoices`, { params: { page, pageSize: 20, ...(status ? { status } : {}), ...(search ? { search } : {}) } }));
   }
+  /** The most overdue invoices first, for the dashboard. */
+  overdue(limit = 5) {
+    return firstValueFrom(this.http.get<Paged<AdminInvoiceRow>>(`${this.base}/invoices`, { params: { page: 1, pageSize: limit, status: 'OVERDUE', sort: 'dueAt' } }));
+  }
   invoice(id: string) {
     return firstValueFrom(this.http.get<AdminInvoiceDetail>(`${this.base}/invoices/${id}`));
   }

@@ -4,3 +4,9 @@
 @use 'styles/design-system/cirilinfo-portal.css';
 // 2. Extensions built only from the design tokens above
 @use 'styles/extensions';
+// 3. Theme: brand colours, type and component looks layered over the design system
+@use 'styles/theme';
+@use 'styles/home';
+@use 'styles/motion';
+// 4. Customer and admin portals (their own violet palette), scoped to the signed-in shell
+@use 'styles/portal';

@@ -38,7 +38,7 @@ function form(obj: Record<string, unknown>, prefix = ''): string[] {
     const key = prefix ? `${prefix}[${k}]` : k;
     if (v === undefined || v === null) return [];
     if (typeof v === 'object') return form(v as Record<string, unknown>, key);
-    return [`${encodeURIComponent(key)}=${encodeURIComponent(String(v))}`];
+    return [`${encodeURIComponent(key)}=${encodeURIComponent(String(v as string | number | boolean))}`];
   });
 }
 
@@ -80,7 +80,7 @@ export class StripeProvider implements PaymentProvider {
           'stripe-version': '2024-06-20',
           ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
         },
-        body: body ? form(body).join('&') : undefined,
+        ...(body ? { body: form(body).join('&') } : {}),
         signal: AbortSignal.timeout(15_000),
       });
     } catch {

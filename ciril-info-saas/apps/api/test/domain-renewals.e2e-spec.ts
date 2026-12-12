@@ -115,7 +115,7 @@ describe('Domain renewals (e2e)', () => {
     it('two clicks at once make one renewal', async () => {
       const d = await domain(alice, 'race', 100);
       const res = await Promise.all([renew(alice, d.id), renew(alice, d.id)]);
-      expect(res.map((x) => x.status).sort()).toEqual([201, 409]);
+      expect(res.map((x) => x.status).sort((a: number, b: number) => a - b)).toEqual([201, 409]);
       expect(await db.domainRenewal.count({ where: { domainId: d.id } })).toBe(1);
     });
 
@@ -182,7 +182,7 @@ describe('Domain renewals (e2e)', () => {
       const r = await renew(alice, d.id).expect(201);
       await pay(alice, r.body.invoice.id).expect(200);
       const res = await Promise.all([complete(d.id), complete(d.id)]);
-      expect(res.map((x) => x.status).sort()).toEqual([200, 409]);
+      expect(res.map((x) => x.status).sort((a: number, b: number) => a - b)).toEqual([200, 409]);
       expect(Math.abs((await row(d.id)).expiresAt!.getTime() - addYears(d.expiresAt!, 1).getTime())).toBeLessThan(1000);
     });
 

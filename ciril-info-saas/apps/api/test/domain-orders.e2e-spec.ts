@@ -119,7 +119,7 @@ describe('Domain orders (e2e)', () => {
 
     it('two simultaneous orders for one name produce one order', async () => {
       const results = await Promise.all([order(alice, name('race')), order(bob, name('race'))]);
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.map((r) => r.status).sort((a: number, b: number) => a - b)).toEqual([201, 409]);
       expect(await db.domain.count({ where: { name: name('race') } })).toBe(1);
     });
 
@@ -224,7 +224,7 @@ describe('Domain orders (e2e)', () => {
       const r = await order(alice, name('both')).expect(201);
       await pay(alice, r.body.invoice.id).expect(200);
       const res = await Promise.all([1, 2].map(() => http().post(api(`admin/domains/${r.body.domain.id}/complete`)).set(auth(admin)).send({})));
-      expect(res.map((x) => x.status).sort()).toEqual([200, 409]);
+      expect(res.map((x) => x.status).sort((a: number, b: number) => a - b)).toEqual([200, 409]);
       expect(await db.notification.count({ where: { tenantId: alice.tenantId, type: 'domain.registered', title: { contains: name('both') } } })).toBe(1);
     });
 

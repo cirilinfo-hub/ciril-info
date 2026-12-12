@@ -159,7 +159,7 @@ describe('Hosting provisioning (e2e)', () => {
     it('the database itself refuses two live accounts for one domain, even in a race', async () => {
       const [s1, s2] = [await paidSub(alice, basicPlan), await paidSub(bob, basicPlan)];
       const results = await Promise.all([setUp(alice, s1.id, dom('race')), setUp(bob, s2.id, dom('race'))]);
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.map((r) => r.status).sort((a: number, b: number) => a - b)).toEqual([201, 409]);
       expect(await db.hostingAccount.count({ where: { primaryDomain: dom('race') } })).toBe(1);
     });
 

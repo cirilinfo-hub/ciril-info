@@ -51,7 +51,7 @@ test.describe('Hosting', () => {
     await paidHostingCustomer(page, 'host');
 
     // --- Customer: the paid plan is waiting for a domain
-    await page.getByRole('complementary').getByRole('link', { name: 'Hosting' }).click();
+    await page.getByRole('complementary').getByRole('link', { name: 'Hosting', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Hosting', level: 1 })).toBeVisible();
     await expect(page.getByText('Ready to set up')).toBeVisible();
     await page.getByRole('button', { name: 'Set up hosting' }).click();
@@ -132,7 +132,7 @@ test.describe('Hosting', () => {
     test.setTimeout(150_000);
     const domain = `pw-bad-${Date.now()}.fail.test`;
     await paidHostingCustomer(page, 'hostfail');
-    await page.getByRole('complementary').getByRole('link', { name: 'Hosting' }).click();
+    await page.getByRole('complementary').getByRole('link', { name: 'Hosting', exact: true }).click();
     await page.getByRole('button', { name: 'Set up hosting' }).click();
     await page.getByRole('dialog', { name: 'Set up hosting' }).getByLabel('Domain name').fill(domain);
     await page.getByRole('dialog', { name: 'Set up hosting' }).getByRole('button', { name: 'Set up hosting' }).click();
@@ -162,7 +162,7 @@ test.describe('Hosting', () => {
     // As in manual mode: a set-up exists, and a job is waiting for a person instead of for the worker.
     fixture('hosting-awaiting', email, domain);
 
-    await page.getByRole('complementary').getByRole('link', { name: 'Hosting' }).click();
+    await page.getByRole('complementary').getByRole('link', { name: 'Hosting', exact: true }).click();
     const row = page.getByRole('row', { name: new RegExp(domain) });
     await expect(row.locator('.cf-badge', { hasText: 'Setting up' })).toBeVisible();
 

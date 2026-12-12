@@ -112,6 +112,10 @@ test.describe('Domains', () => {
     await page.getByRole('link', { name: `Register ${name}.${tld}` }).click();
     await expect(page).toHaveURL(/\/portal\/login\?.*returnUrl=/);
     expect(decodeURIComponent(page.url())).toContain(`register=${name}.${tld}`);
+    // Someone new creates an account instead: sign-up keeps the domain too.
+    await page.getByRole('link', { name: 'Create an account' }).click();
+    await expect(page).toHaveURL(new RegExp(`/portal/register\\?domain=${name}\\.${tld}`));
+    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', new RegExp(`returnUrl=.*register%3D${name}\\.${tld}`));
 
     // ── Staff turn it off: visitors no longer see it ────────────────────────────
     await staff.getByRole('button', { name: `Turn off .${tld}` }).click();

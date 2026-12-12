@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
-import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
+import { AssistantAllowed, CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { ListQueryDto } from '../../common/http/pagination.js';
 import { CouponDto, CouponPatchDto } from './admin-coupons.dto.js';
 import { AdminCouponsService } from './admin-coupons.service.js';
@@ -46,6 +46,7 @@ export class BillingController {
   }
 
   @Post('orders/quote')
+  @AssistantAllowed() // prices an order; changes nothing
   @HttpCode(200)
   @RequireTenant('services:order')
   quote(@CurrentTenant() ctx: TenantContext, @Body() dto: QuoteDto) {

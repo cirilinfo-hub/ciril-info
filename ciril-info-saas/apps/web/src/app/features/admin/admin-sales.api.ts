@@ -44,7 +44,7 @@ export interface InquiryPatch {
 
 export type ConvertBody =
   | { tenantId: string }
-  | { organisationName: string; owner: { email: string; firstName: string; lastName: string }; phone?: string | null };
+  | { organisationName: string; owner: { email: string; firstName: string; lastName: string }; phone?: string | null; country?: string };
 
 export interface LineTotals { description: string; quantity: number; unitPrice: string; taxRate: string; taxAmount: string; lineTotal: string }
 export interface Totals { lines: LineTotals[]; subtotal: string; discountTotal: string; taxTotal: string; total: string }
@@ -149,7 +149,8 @@ export class AdminSalesApi {
       }),
     );
   quote = (id: string) => firstValueFrom(this.http.get<QuoteDetail>(`${this.base}/quotes/${id}`));
-  taxPreview = () => firstValueFrom(this.http.get<{ percent: number; name: string | null }>(`${this.base}/quotes/tax`)).then((r) => r.percent);
+  /** The customer's currency and the tax a quote for them would carry (GST in India, none abroad unless registered). */
+  taxPreview = (tenantId: string) => firstValueFrom(this.http.get<{ percent: number; name: string | null; currency: string; exportSale: boolean }>(`${this.base}/quotes/tax`, { params: { tenantId } }));
   customers = (search: string) => firstValueFrom(this.http.get<CustomerOption[]>(`${this.base}/quotes/customers`, { params: search ? { search } : {} }));
   createQuote = (body: QuoteBody & { tenantId: string; inquiryId?: string }) => firstValueFrom(this.http.post<QuoteDetail>(`${this.base}/quotes`, body));
   updateQuote = (id: string, body: QuoteBody) => firstValueFrom(this.http.put<QuoteDetail>(`${this.base}/quotes/${id}`, body));

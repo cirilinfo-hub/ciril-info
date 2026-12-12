@@ -637,6 +637,7 @@ model PricingVersion {
   subscriptionItems SubscriptionItem[]
 
   @@index([planId, billingCycle, effectiveFrom])
+  @@index([planId, currency, billingCycle])
   @@map("pricing_versions")
 }
 
@@ -714,6 +715,12 @@ model CustomerAccount {
   billingEmail  String   @map("billing_email") @db.Citext
   phone         String?  @db.VarChar(32)
   gstin         String?  @db.VarChar(15)
+  /// Where the customer is (ISO 3166 alpha-2): decides their currency, address format and how invoices are taxed.
+  /// Every address of the organisation is in this country. It can change only until the first invoice.
+  country       String   @default("IN") @db.Char(2)
+  /// Their tax registration outside India (ABN, GST/HST number, EIN), printed on invoices. India uses `gstin`.
+  taxId         String?  @map("tax_id") @db.VarChar(32)
+  /// Set from the country; every price, invoice and payment of this customer is in it.
   currency      String   @default("INR") @db.Char(3)
   /// The payment provider's customer record (Razorpay customer id), made when a card is first saved.
   paymentCustomerId String? @map("payment_customer_id") @db.VarChar(120)

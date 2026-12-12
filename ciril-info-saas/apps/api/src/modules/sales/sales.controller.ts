@@ -48,7 +48,7 @@ export class AdminQuotesController {
 
   /** The default GST rate, so the editor can preview totals as staff type. */
   @Get('tax') @RequirePlatform('billing:read')
-  tax() { return this.svc.tax(); }
+  tax(@Query('tenantId', new ParseUUIDPipe({ version: '4', optional: true })) tenantId?: string) { return this.svc.tax(tenantId); }
 
   @Get('customers') @RequirePlatform('billing:write')
   customers(@Query() q: ListQueryDto) { return this.svc.customers(q.search); }

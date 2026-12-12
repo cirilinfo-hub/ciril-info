@@ -4,6 +4,7 @@ import {
   ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
+import { CURRENCY_CODES } from '../../common/geo/markets.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const trimList = ({ value }: { value: unknown }) =>
@@ -126,6 +127,8 @@ export class PlanFeaturesDto {
 const money = { maxDecimalPlaces: 2, allowNaN: false, allowInfinity: false };
 export class PriceDto {
   @ApiProperty({ enum: BILLING_CYCLES }) @IsIn(BILLING_CYCLES) billingCycle!: (typeof BILLING_CYCLES)[number];
+  /** The currency of this price: each plan has its own price per currency (INR for India, USD, CAD, AUD). */
+  @ApiPropertyOptional({ enum: CURRENCY_CODES, default: 'INR' }) @IsOptional() @IsIn(CURRENCY_CODES, { message: 'Choose INR, USD, CAD or AUD.' }) currency?: (typeof CURRENCY_CODES)[number];
   @ApiProperty() @IsNumber(money) @Min(0) @Max(100_000_000) price!: number;
   @ApiProperty() @IsNumber(money) @Min(0) @Max(100_000_000) renewalPrice!: number;
   @IsOptional() @IsNumber(money) @Min(0) @Max(100_000_000) listPrice?: number | null;

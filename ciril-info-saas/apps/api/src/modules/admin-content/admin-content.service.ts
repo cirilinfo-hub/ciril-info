@@ -49,7 +49,7 @@ export const companyProfileSchema = z
         bankName: optText(120),
         accountNumber: z.union([z.literal(''), z.string().trim().regex(/^\d{6,20}$/, 'The account number has 6 to 20 digits.')]).default(''),
         ifsc: z.union([z.literal(''), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'An IFSC code is 4 letters, a 0, then 6 letters or digits.')]).default(''),
-        upiId: z.union([z.literal(''), z.string().trim().regex(/^[\w.\-]{2,}@[A-Za-z]{2,}$/, 'A UPI ID looks like name@bank.')]).default(''),
+        upiId: z.union([z.literal(''), z.string().trim().regex(/^[\w.-]{2,}@[A-Za-z]{2,}$/, 'A UPI ID looks like name@bank.')]).default(''),
       })
       .strict()
       .default({ accountName: '', bankName: '', accountNumber: '', ifsc: '', upiId: '' }),
@@ -60,6 +60,19 @@ export const companyProfileSchema = z
       })
       .strict()
       .default({ line1: '', line2: '', city: '', state: '', stateCode: '', postalCode: '', country: 'IN' }),
+    /**
+     * Letter of Undertaking for exporting services without paying IGST: its ARN and the financial year it covers.
+     * Invoices to customers outside India print it. Renew it every April.
+     */
+    lut: z
+      .object({
+        arn: z.union([z.literal(''), z.string().trim().toUpperCase().regex(/^[A-Z0-9]{10,20}$/, 'The ARN is 10 to 20 letters and digits, as on the LUT acknowledgement.')]).default(''),
+        validFrom: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the date as YYYY-MM-DD.')]).default(''),
+        validTo: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the date as YYYY-MM-DD.')]).default(''),
+      })
+      .strict()
+      .refine((l) => !l.validFrom || !l.validTo || l.validFrom <= l.validTo, { message: 'The LUT must start before it ends.', path: ['validTo'] })
+      .default({ arn: '', validFrom: '', validTo: '' }),
   })
   .strict();
 
@@ -133,7 +146,7 @@ export class AdminContentService {
   async createTestimonial(user: AuthUser, dto: TestimonialDto, meta: RequestMeta) {
     this.assertCanPublishTestimonial({ isPublished: !!dto.isPublished, consentConfirmed: !!dto.consentConfirmed });
     const row = await this.db.testimonial.create({
-      data: { ...dto, publishedAt: dto.isPublished ? new Date() : null },
+      data: Object.assign({}, dto, { publishedAt: dto.isPublished ? new Date() : null }),
     });
     await this.log(user, meta, 'content.testimonial.create', 'testimonial', row.id, { published: row.isPublished });
     return row;
@@ -146,7 +159,7 @@ export class AdminContentService {
     this.assertCanPublishTestimonial(next);
     const row = await this.db.testimonial.update({
       where: { id },
-      data: { ...dto, publishedAt: next.isPublished ? (cur.publishedAt ?? new Date()) : null },
+      data: Object.assign({}, dto, { publishedAt: next.isPublished ? (cur.publishedAt ?? new Date()) : null }),
     });
     await this.log(user, meta, 'content.testimonial.update', 'testimonial', id, { fields: Object.keys(dto), published: row.isPublished });
     return row;
@@ -336,19 +349,21 @@ export class AdminContentService {
       const plan = await tx.plan.findUnique({ where: { id: planId }, select: { id: true } });
       if (!plan) this.notFound('Plan');
       const now = new Date();
+      const currency = dto.currency ?? 'INR';
+      // A new price replaces the current one for the same billing period and currency only.
       await tx.pricingVersion.updateMany({
-        where: { planId, billingCycle: dto.billingCycle, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
+        where: { planId, billingCycle: dto.billingCycle, currency, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: now } }] },
         data: { effectiveTo: now },
       });
       const v = await tx.pricingVersion.create({
         data: {
-          planId, billingCycle: dto.billingCycle, price: dto.price, renewalPrice: dto.renewalPrice, listPrice: dto.listPrice ?? null,
+          planId, billingCycle: dto.billingCycle, currency, price: dto.price, renewalPrice: dto.renewalPrice, listPrice: dto.listPrice ?? null,
           setupFee: dto.setupFee ?? 0, effectiveFrom: now,
         },
       });
       return v.id;
     });
-    await this.log(user, meta, 'catalog.price.add', 'plan', planId, { cycle: dto.billingCycle, price: dto.price, renewalPrice: dto.renewalPrice });
+    await this.log(user, meta, 'catalog.price.add', 'plan', planId, { cycle: dto.billingCycle, currency: dto.currency ?? 'INR', price: dto.price, renewalPrice: dto.renewalPrice });
     return { id };
   }
 

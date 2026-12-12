@@ -3,8 +3,10 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { StorageModule } from './common/storage/storage.module.js';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ApiThrottlerGuard } from './common/http/api-throttler.guard.js';
 import { LoggerModule } from 'nestjs-pino';
+import { errorTrackingHooks, initErrorTracking } from './common/observability/error-tracking.js';
 import { ApiExceptionFilter } from './common/http/api-exception.filter.js';
 import { type Env, validateEnv } from './config/env.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -38,8 +40,9 @@ import { UsersModule } from './modules/users/users.module.js';
     }),
     LoggerModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => ({
+      useFactory: (config: ConfigService<Env, true>) => (initErrorTracking(config.get('SENTRY_DSN', { infer: true }), 'api', config.get('NODE_ENV', { infer: true })), {
         pinoHttp: {
+          hooks: errorTrackingHooks,
           level: config.get('LOG_LEVEL', { infer: true }),
           genReqId: (req, res) => {
             const incoming = req.headers['x-request-id'];
@@ -97,7 +100,7 @@ import { UsersModule } from './modules/users/users.module.js';
     UsersModule,
   ],
   providers: [
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ApiThrottlerGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
 })

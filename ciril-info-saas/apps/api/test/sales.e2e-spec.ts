@@ -210,7 +210,7 @@ describe('Enquiry follow-up and quotes (e2e)', () => {
         http().post(api(`quotes/${q.id}/accept`)).set(auth(alice.token)),
         http().post(api(`quotes/${q.id}/accept`)).set(auth(alice.token)),
       ]);
-      expect([a.status, b.status].sort()).toEqual([200, 409]); // a double click issues one invoice
+      expect([a.status, b.status].sort((a: number, b: number) => a - b)).toEqual([200, 409]); // a double click issues one invoice
       const ok = a.status === 200 ? a.body : b.body;
 
       const invoice = await db.invoice.findUniqueOrThrow({ where: { id: ok.invoice.id }, include: { items: true } });

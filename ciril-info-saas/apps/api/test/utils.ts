@@ -5,14 +5,16 @@ import { Test } from '@nestjs/testing';
 import { config } from 'dotenv';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
+import { setupApiDocs } from '../src/api-docs.js';
 import { PlatformPrisma } from '../src/database/prisma-clients.js';
 
 config({ path: ['.env', '../../.env'], quiet: true });
 
-export async function createTestApp(): Promise<NestExpressApplication> {
+export async function createTestApp(opts: { apiDocs?: boolean } = {}): Promise<NestExpressApplication> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
-  configureApp(app);
+  const { config } = configureApp(app);
+  if (opts.apiDocs) setupApiDocs(app, config, true);
   await app.init();
   return app;
 }

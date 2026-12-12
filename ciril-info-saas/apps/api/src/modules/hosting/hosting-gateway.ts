@@ -39,7 +39,7 @@ export class HostingGateway {
         host: config.get('PLESK_HOST', { infer: true }), port: config.get('PLESK_PORT', { infer: true }), apiKey: config.get('PLESK_API_KEY', { infer: true }),
         tls: config.get('PLESK_TLS', { infer: true }), ip: config.get('PLESK_IP', { infer: true }),
       });
-    } else throw new Error(`Hosting provider "${which}" is not available yet. Use "servers", "cpanel", "plesk", "manual" (staff do it by hand) or "mock" (test mode).`);
+    } else throw new Error(`Hosting provider "${String(which)}" is not available yet. Use "servers", "cpanel", "plesk", "manual" (staff do it by hand) or "mock" (test mode).`);
   }
 
   get isMock() {

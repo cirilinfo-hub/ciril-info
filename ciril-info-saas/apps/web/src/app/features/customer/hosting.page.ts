@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, type OnDestroy, type OnInit, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Dialog } from '../../design-system/dialogs/dialog';
@@ -11,7 +12,7 @@ import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, ty
 
 @Component({
   selector: 'ci-hosting',
-  imports: [DatePipe, ReactiveFormsModule, Dialog, Field, Icon, PageHead],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, Dialog, Field, Icon, PageHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -25,6 +26,8 @@ import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, ty
     .login dt { color: var(--color-text-secondary); }
     .login dd { margin: 0; word-break: break-all; }
     .login code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
+    .row-actions { white-space: nowrap; text-align: right; }
+    .row-actions > * + * { margin-left: var(--space-2); }
     .note { margin: var(--space-3) 0 0; font-size: 14px; color: var(--color-text-secondary); }
   `,
   template: `
@@ -61,7 +64,10 @@ import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, ty
                   <small>{{ a.status === 'SUSPENDED' && a.suspendReason ? 'Suspended: ' + a.suspendReason : (manual() && (a.status === 'PENDING' || a.status === 'PROVISIONING') ? 'Our team is setting this up and will email you when it is ready.' : info(a).hint) }}</small>
                 </td>
                 <td>{{ (a.provisionedAt ?? a.createdAt) | date: 'd MMM y' }}</td>
-                <td>
+                <td class="row-actions">
+                  @if (a.status === 'ACTIVE' && a.manageable) {
+                    <a class="cf-btn cf-btn-primary cf-btn-sm" [routerLink]="auth.link('/hosting/' + a.id)">Manage</a>
+                  }
                   @if (a.status === 'ACTIVE' && auth.can('services:manage')) {
                     <button type="button" class="cf-btn cf-btn-secondary cf-btn-sm" (click)="askLogin(a)">Control panel login</button>
                   }

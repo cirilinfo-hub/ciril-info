@@ -45,6 +45,7 @@
     "@nestjs/throttler": "^6.8.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@sentry/node": "^11.27.0",
     "argon2": "^0.45.2",
     "bullmq": "^6.7.7",
     "class-transformer": "^0.5.1",
@@ -88,6 +89,7 @@
   "overrides": {
     "@prisma/config": {
       "effect": "3.22.5"
-    }
+    },
+    "cross-spawn": "^7.1.2"
   }
 }

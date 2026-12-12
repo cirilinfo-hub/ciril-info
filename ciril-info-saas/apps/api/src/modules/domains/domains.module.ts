@@ -9,6 +9,7 @@ import { AdminRegistrationsController } from './admin-registrations.controller.j
 import { AdminRegistrationsService } from './admin-registrations.service.js';
 import { DnsController } from './dns/dns.controller.js';
 import { DnsGateway, DnsService } from './dns/dns.service.js';
+import { DomainDnsSetupService } from './dns/domain-dns-setup.service.js';
 import { DomainEventsHandler } from './domain-events.handler.js';
 import { DomainOrdersController } from './domain-orders.controller.js';
 import { DomainOrdersService } from './domain-orders.service.js';
@@ -26,7 +27,7 @@ import { DOMAIN_SECRET_BOX } from './secret-box.js';
   imports: [NotificationsModule],
   // AdminTldsController comes before AdminRegistrationsController so /admin/domains/tlds is matched first.
   controllers: [DomainsController, DomainOrdersController, DnsController, AdminTldsController, AdminRegistrationsController],
-  providers: [DomainsService, DomainOrdersService, DomainTransferOutsService, DomainNameserversService, DomainContactsService, AdminTldsService, TldCostSyncService, AdminRegistrationsService, DomainEventsHandler, RegistrarGateway, RegistrarAutomationService, DnsGateway, DnsService,
+  providers: [DomainsService, DomainOrdersService, DomainTransferOutsService, DomainNameserversService, DomainContactsService, AdminTldsService, TldCostSyncService, AdminRegistrationsService, DomainEventsHandler, RegistrarGateway, RegistrarAutomationService, DnsGateway, DnsService, DomainDnsSetupService,
     { provide: DOMAIN_SECRET_BOX, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => new SecretBox(config.get('DATA_ENCRYPTION_KEY', { infer: true })) },
   ],
   exports: [DomainEventsHandler],

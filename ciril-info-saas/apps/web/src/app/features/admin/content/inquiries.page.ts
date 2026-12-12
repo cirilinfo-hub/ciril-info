@@ -9,6 +9,7 @@ import { PageHead } from '../../../shared/components/page-head';
 import {
   AdminSalesApi, INQUIRY_STATUS, QUOTE_STATUS, type Inquiry, type InquiryDetail, type InquiryStatus, type StaffRef, istToday, staffName,
 } from '../admin-sales.api';
+import { COUNTRIES } from '../../../core/markets/markets';
 import { AdminPage } from '../shared/admin-page';
 
 const STATUSES: { key: InquiryStatus | ''; label: string }[] = [
@@ -170,6 +171,9 @@ const STATUSES: { key: InquiryStatus | ''; label: string }[] = [
                     <label>Last name<input class="cf-input" required [value]="last()" (input)="last.set($any($event.target).value)" /></label>
                   </div>
                   <label>Owner email<input class="cf-input" type="email" required [value]="ownerEmail()" (input)="ownerEmail.set($any($event.target).value)" /></label>
+                  <label>Country (sets their currency)
+                    <select class="cf-input" [value]="convCountry()" (change)="convCountry.set($any($event.target).value)">@for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }} ({{ c.currency }})</option> }</select>
+                  </label>
                   <p class="cf-help" style="margin:0">They get an email invitation to set their password. Someone who already has a login is added straight away.</p>
                   <div class="inline"><button type="submit" class="cf-btn cf-btn-primary cf-btn-sm" [disabled]="busy()">Create and invite</button><button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" (click)="converting.set(false)">Cancel</button></div>
                 </form>
@@ -229,6 +233,8 @@ export class InquiriesPage extends AdminPage implements OnInit {
   protected readonly first = signal('');
   protected readonly last = signal('');
   protected readonly ownerEmail = signal('');
+  protected readonly convCountry = signal('IN');
+  protected readonly countries = COUNTRIES;
   private timer?: ReturnType<typeof setTimeout>;
 
   async ngOnInit() {
@@ -326,7 +332,7 @@ export class InquiriesPage extends AdminPage implements OnInit {
 
   protected async convert(q: InquiryDetail) {
     const ok = await this.run(async () => {
-      const r = await this.api.convert(q.id, { organisationName: this.org().trim(), owner: { email: this.ownerEmail().trim(), firstName: this.first().trim(), lastName: this.last().trim() }, phone: q.phone });
+      const r = await this.api.convert(q.id, { organisationName: this.org().trim(), owner: { email: this.ownerEmail().trim(), firstName: this.first().trim(), lastName: this.last().trim() }, phone: q.phone, country: this.convCountry() });
       this.toast.set(r.ownerInvited ? `Customer created. ${this.ownerEmail().trim()} has been invited to set a password.` : 'Customer created. The owner already had a login and was added.');
     });
     if (ok) {

@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
 import { ASSIGNABLE_TENANT_ROLES, type AssignableTenantRole } from './tenant-roles.js';
+import { COUNTRY_CODES, type CountryCode } from '../../common/geo/markets.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const emptyToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
@@ -20,6 +21,10 @@ export class UpdateOrganisationDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || null : value))
   @Matches(GSTIN, { message: 'Enter a valid 15-character GSTIN.' })
   gstin?: string | null;
+  /** IN, US, CA or AU. Changes the currency too, so only before the first invoice or quote. */
+  @ApiPropertyOptional({ enum: COUNTRY_CODES }) @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
+  /** Outside India: ABN, GST/HST number or EIN. Checked against the country. */
+  @ApiPropertyOptional() @IsOptional() @Transform(emptyToNull) @IsString() @MaxLength(32) taxId?: string | null;
 }
 
 export class InviteMemberDto {
@@ -58,6 +63,7 @@ class OwnerDto {
 
 export class AdminCreateTenantDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(2, 160) name!: string;
+  @ApiPropertyOptional({ enum: COUNTRY_CODES, default: 'IN' }) @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
   @ApiProperty({ type: OwnerDto }) @ValidateNested() @Type(() => OwnerDto) owner!: OwnerDto;
   @ApiPropertyOptional() @IsOptional() @Transform(emptyToNull) @Matches(/^\+?[0-9 ()-]{6,24}$/) phone?: string | null;
 }

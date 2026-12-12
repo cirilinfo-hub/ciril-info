@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
-import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
+import { AssistantAllowed, CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { AdminSupportService } from './admin-support.service.js';
 import { AdminTicketListQuery, CreateTicketDto, ReplyDto, StaffReplyDto, TicketListQuery, TicketPatchDto } from './support.dto.js';
 import { SupportService } from './support.service.js';
@@ -37,13 +37,13 @@ export class SupportController {
   @Get() @RequireTenant('support:read')
   list(@CurrentTenant() ctx: TenantContext, @Query() q: TicketListQuery) { return this.svc.list(ctx, q); }
 
-  @Post() @Throttle({ default: { limit: 10, ttl: 60_000 } }) @RequireTenant('support:write') @ApiConsumes('application/json', 'multipart/form-data') @UseInterceptors(files())
+  @Post() @AssistantAllowed() @Throttle({ default: { limit: 10, ttl: 60_000 } }) @RequireTenant('support:write') @ApiConsumes('application/json', 'multipart/form-data') @UseInterceptors(files())
   create(@CurrentTenant() ctx: TenantContext, @Body() dto: CreateTicketDto, @UploadedFiles() uploaded: UploadedFileLike[] | undefined, @ReqMeta() meta: RequestMeta) { return this.svc.create(ctx, dto, uploaded, meta); }
 
   @Get(':id') @RequireTenant('support:read')
   get(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.svc.get(ctx, id); }
 
-  @Post(':id/messages') @HttpCode(200) @Throttle({ default: { limit: 30, ttl: 60_000 } }) @RequireTenant('support:write') @ApiConsumes('application/json', 'multipart/form-data') @UseInterceptors(files())
+  @Post(':id/messages') @AssistantAllowed() @HttpCode(200) @Throttle({ default: { limit: 30, ttl: 60_000 } }) @RequireTenant('support:write') @ApiConsumes('application/json', 'multipart/form-data') @UseInterceptors(files())
   reply(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: ReplyDto, @UploadedFiles() uploaded: UploadedFileLike[] | undefined, @ReqMeta() meta: RequestMeta) { return this.svc.reply(ctx, id, dto.body, uploaded, meta); }
 
   @Get(':id/attachments/:fileId') @RequireTenant('support:read')
@@ -51,7 +51,7 @@ export class SupportController {
     return sendFile(res, await this.svc.download(ctx, id, fileId));
   }
 
-  @Post(':id/close') @HttpCode(200) @RequireTenant('support:write')
+  @Post(':id/close') @AssistantAllowed() @HttpCode(200) @RequireTenant('support:write')
   close(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.svc.close(ctx, id, meta); }
 }
 

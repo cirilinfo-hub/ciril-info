@@ -9,6 +9,7 @@ import { PageHead } from '../../../shared/components/page-head';
 import { CYCLE_LABEL, formatMoney } from '../../public/shared/plan-pricing';
 import { type AdminPlan, type AdminProduct, AdminContentApi, type BillingCycle } from '../admin-content.api';
 import { AdminPage, lines } from '../shared/admin-page';
+import { CURRENCIES } from '../../../core/markets/markets';
 
 const TYPES: Record<string, string> = {
   WEB_HOSTING: 'Web hosting', WORDPRESS_HOSTING: 'WordPress hosting', CLOUD_HOSTING: 'Cloud hosting', VPS_HOSTING: 'VPS hosting', DOMAIN: 'Domains',
@@ -76,7 +77,7 @@ type Dlg = null | 'product' | 'plan' | 'editPlan' | 'features' | 'price';
                   <td>
                     @if (current(pl).length) {
                       <ul class="prices">
-                        @for (pr of current(pl); track pr.id) { <li>{{ cycle(pr.billingCycle) }}: <strong>{{ money(pr.price) }}</strong>{{ " " }}<span class="none">(renews {{ money(pr.renewalPrice) }})</span></li> }
+                        @for (pr of current(pl); track pr.id) { <li>{{ cycle(pr.billingCycle) }}: <strong>{{ money(pr.price, pr.currency) }}</strong>{{ " " }}<span class="none">(renews {{ money(pr.renewalPrice, pr.currency) }})</span></li> }
                       </ul>
                     } @else { <span class="none">No price yet</span> }
                   </td>
@@ -196,21 +197,26 @@ type Dlg = null | 'product' | 'plan' | 'editPlan' | 'features' | 'price';
       <ci-dialog heading="Set price" [description]="plan()?.name" icon="tag" size="md" [dismissable]="false" (closed)="close()">
         <form id="price-form" [formGroup]="priceForm" (ngSubmit)="savePrice()" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
-          <p class="note">A new price takes effect immediately and replaces the current price for that billing period. Earlier prices are kept, so existing invoices are unchanged. Amounts are in ₹ (INR), excluding GST.</p>
-          <ci-field label="Billing period" for="pc-cycle" [required]="true">
-            <select id="pc-cycle" class="cf-input" formControlName="billingCycle">@for (c of cycleKeys; track c) { <option [value]="c">{{ cycle(c) }}</option> }</select>
-          </ci-field>
+          <p class="note">Each currency has its own price: customers in India pay in INR, the USA in USD, Canada in CAD, Australia in AUD. A plan with no price in a currency is not shown or sold in it. A new price takes effect immediately and replaces the current price for that billing period and currency only; existing invoices are unchanged. Amounts exclude tax.</p>
           <div class="two">
-            <ci-field label="Price for the first term (₹)" for="pc-price" [control]="priceForm.controls.price" [required]="true" errorLabel="a price">
+            <ci-field label="Currency" for="pc-cur" [required]="true">
+              <select id="pc-cur" class="cf-input" formControlName="currency">@for (c of currencies; track c.code) { <option [value]="c.code">{{ c.label }}</option> }</select>
+            </ci-field>
+            <ci-field label="Billing period" for="pc-cycle" [required]="true">
+              <select id="pc-cycle" class="cf-input" formControlName="billingCycle">@for (c of cycleKeys; track c) { <option [value]="c">{{ cycle(c) }}</option> }</select>
+            </ci-field>
+          </div>
+          <div class="two">
+            <ci-field [label]="'Price for the first term (' + priceForm.controls.currency.value + ')'" for="pc-price" [control]="priceForm.controls.price" [required]="true" errorLabel="a price">
               <input id="pc-price" class="cf-input" inputmode="decimal" formControlName="price" [attr.aria-describedby]="describedBy('pc-price', priceForm.controls.price)" />
             </ci-field>
-            <ci-field label="Renewal price (₹)" for="pc-renew" [control]="priceForm.controls.renewalPrice" [required]="true" errorLabel="a renewal price">
+            <ci-field [label]="'Renewal price (' + priceForm.controls.currency.value + ')'" for="pc-renew" [control]="priceForm.controls.renewalPrice" [required]="true" errorLabel="a renewal price">
               <input id="pc-renew" class="cf-input" inputmode="decimal" formControlName="renewalPrice" [attr.aria-describedby]="describedBy('pc-renew', priceForm.controls.renewalPrice)" />
             </ci-field>
-            <ci-field label="List price (₹)" for="pc-list" [control]="priceForm.controls.listPrice" [optional]="true" hint="Shown struck through next to the price.">
+            <ci-field [label]="'List price (' + priceForm.controls.currency.value + ')'" for="pc-list" [control]="priceForm.controls.listPrice" [optional]="true" hint="Shown struck through next to the price.">
               <input id="pc-list" class="cf-input" inputmode="decimal" formControlName="listPrice" [attr.aria-describedby]="describedBy('pc-list', priceForm.controls.listPrice, true)" />
             </ci-field>
-            <ci-field label="Setup fee (₹)" for="pc-setup" [control]="priceForm.controls.setupFee" [optional]="true">
+            <ci-field [label]="'Setup fee (' + priceForm.controls.currency.value + ')'" for="pc-setup" [control]="priceForm.controls.setupFee" [optional]="true">
               <input id="pc-setup" class="cf-input" inputmode="decimal" formControlName="setupFee" [attr.aria-describedby]="describedBy('pc-setup', priceForm.controls.setupFee)" />
             </ci-field>
           </div>
@@ -219,7 +225,7 @@ type Dlg = null | 'product' | 'plan' | 'editPlan' | 'features' | 'price';
               <div>
                 <strong>Price history</strong>
                 <ul class="hist">
-                  @for (pr of pl.prices; track pr.id) { <li>{{ cycle(pr.billingCycle) }}: {{ money(pr.price) }} (renews {{ money(pr.renewalPrice) }}) — {{ pr.current ? 'current' : 'earlier' }}</li> }
+                  @for (pr of pl.prices; track pr.id) { <li>{{ pr.currency }} · {{ cycle(pr.billingCycle) }}: {{ money(pr.price, pr.currency) }} (renews {{ money(pr.renewalPrice, pr.currency) }}) — {{ pr.current ? 'current' : 'earlier' }}</li> }
                 </ul>
               </div>
             }
@@ -253,7 +259,8 @@ export class ProductsPage extends AdminPage implements OnInit {
   protected statusLabel = (s: keyof typeof STATUS_LABEL) => STATUS_LABEL[s];
   protected statusBadge = (s: keyof typeof STATUS_BADGE) => STATUS_BADGE[s];
   protected cycle = (c: BillingCycle) => CYCLE_LABEL[c];
-  protected money = (n: number) => formatMoney(n);
+  protected money = (n: number, currency = 'INR') => formatMoney(n, currency);
+  protected readonly currencies = CURRENCIES;
   protected current = (pl: AdminPlan) => pl.prices.filter((p) => p.current);
 
   protected readonly productForm = this.fb.group({
@@ -277,6 +284,7 @@ export class ProductsPage extends AdminPage implements OnInit {
   });
   protected readonly featForm = this.fb.group({ text: [''] });
   protected readonly priceForm = this.fb.group({
+    currency: ['INR' as string],
     billingCycle: ['YEARLY' as BillingCycle],
     price: ['', [Validators.required, MONEY]],
     renewalPrice: ['', [Validators.required, MONEY]],
@@ -427,7 +435,7 @@ export class ProductsPage extends AdminPage implements OnInit {
   protected openPrice(pl: AdminPlan) {
     this.error.set(null);
     this.plan.set(pl);
-    this.priceForm.reset({ billingCycle: 'YEARLY', price: '', renewalPrice: '', listPrice: '', setupFee: '' });
+    this.priceForm.reset({ currency: 'INR', billingCycle: 'YEARLY', price: '', renewalPrice: '', listPrice: '', setupFee: '' });
     this.dlg.set('price');
   }
 
@@ -437,7 +445,7 @@ export class ProductsPage extends AdminPage implements OnInit {
     const pl = this.plan();
     if (!pl) return;
     const v = this.priceForm.getRawValue();
-    const body = { billingCycle: v.billingCycle, price: num(v.price), renewalPrice: num(v.renewalPrice), listPrice: num(v.listPrice), setupFee: num(v.setupFee) ?? 0 };
+    const body = { currency: v.currency, billingCycle: v.billingCycle, price: num(v.price), renewalPrice: num(v.renewalPrice), listPrice: num(v.listPrice), setupFee: num(v.setupFee) ?? 0 };
     const ok = await this.run(
       async () => {
         await this.api.addPrice(pl.id, body);

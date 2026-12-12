@@ -30,6 +30,8 @@ export interface ReadinessFacts {
   errorTrackingSet: boolean;
   company: { legalName: boolean; gstin: boolean; address: boolean; stateCode: boolean; email: boolean; phone: boolean; bank: boolean };
   tax: { defaultRate: number | null; defaultName: string | null };
+  /** Customers outside India, and whether a Letter of Undertaking is in force for exporting to them without IGST. */
+  exports?: { overseasCustomers: number; lut: boolean };
   catalogue: { publishedPlans: number; activeDomainEndings: number; sampleRecords: number };
   legal: { published: number; total: number; missing: string[] };
   security: { staff: number; staffWithoutMfa: number };
@@ -144,6 +146,16 @@ export function evaluateReadiness(f: ReadinessFacts): Check[] {
       ? { key: 'tax', group: 'Business details', label: 'GST rate', status: 'todo', detail: 'No default GST rate is set, so invoices carry no tax. Add one in Tax rates.', link: '/tax' }
       : { key: 'tax', group: 'Business details', label: 'GST rate', status: 'ok', detail: `${f.tax.defaultName ?? 'GST'} at ${f.tax.defaultRate}% is added to new invoices. Have your accountant confirm the invoice format.`, link: '/tax' },
   );
+  if (f.exports) {
+    const e = f.exports;
+    add(
+      e.lut
+        ? { key: 'lut', group: 'Business details', label: 'Export of services (LUT)', status: 'ok', detail: 'A Letter of Undertaking is in force: invoices to customers outside India are zero-rated and print its ARN. Renew it every April.', link: '/company' }
+        : e.overseasCustomers > 0
+          ? { key: 'lut', group: 'Business details', label: 'Export of services (LUT)', status: 'todo', detail: `${e.overseasCustomers} ${e.overseasCustomers === 1 ? 'customer is' : 'customers are'} outside India, but no LUT is in force. Without one, IGST must be paid on exports. File the LUT on the GST portal and enter its ARN and dates in the Company profile.`, link: '/company' }
+          : { key: 'lut', group: 'Business details', label: 'Export of services (LUT)', status: 'info', detail: 'Before selling to customers outside India, file a Letter of Undertaking on the GST portal and enter its ARN and dates in the Company profile.', link: '/company' },
+    );
+  }
 
   // ── Catalogue and content ──
   add(

@@ -137,7 +137,7 @@ export class AdminSupportService {
           ...(dto.assigneeId !== undefined ? { assigneeId: dto.assigneeId } : {}),
         },
       });
-      await this.audit.record({ action: 'ticket.update', actorId: user.id, tenantId: t.tenantId, entityType: 'ticket', entityId: id, metadata: { ...dto }, meta }, tx);
+      await this.audit.record({ action: 'ticket.update', actorId: user.id, tenantId: t.tenantId, entityType: 'ticket', entityId: id, metadata: Object.assign({} as Record<string, unknown>, dto), meta }, tx);
     });
     return this.get(id);
   }

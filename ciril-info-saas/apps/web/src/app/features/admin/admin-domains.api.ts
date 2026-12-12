@@ -104,6 +104,10 @@ export class AdminDomainsApi {
       this.http.get<Paged<AdminRegistration>>(this.registrationsBase, { params: { page, pageSize: 20, ...(status ? { status } : {}), ...(search ? { search } : {}), ...(needsAction ? { needsAction: 'true' } : {}) } }),
     );
   }
+  /** Active domains expiring soonest, for the dashboard. */
+  expiring(limit = 5) {
+    return firstValueFrom(this.http.get<Paged<AdminRegistration>>(this.registrationsBase, { params: { page: 1, pageSize: limit, status: 'ACTIVE', sort: 'expiresAt' } }));
+  }
   /** Which registrar is connected, whether it places paid orders by itself, and whose prices can be fetched (or null). */
   registrar() {
     return firstValueFrom(this.http.get<{ provider: string; automated: boolean; pricing: string | null }>(`${this.registrationsBase}/registrar`));

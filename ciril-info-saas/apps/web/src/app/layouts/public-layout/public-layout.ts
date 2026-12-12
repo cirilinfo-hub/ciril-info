@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import { AssistantWidget } from '../../core/assistant/assistant-widget';
 import { RouterOutlet } from '@angular/router';
 import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
@@ -16,4 +17,11 @@ import { SiteHeader } from './site-header';
     <ci-site-footer />
   `,
 })
-export class PublicLayout {}
+export class PublicLayout {
+  constructor() {
+    // The AI assistant chats with website visitors as guests.
+    const assistant = inject(AssistantWidget);
+    assistant.mount();
+    inject(DestroyRef).onDestroy(() => assistant.unmount());
+  }
+}

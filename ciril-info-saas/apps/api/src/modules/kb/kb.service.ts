@@ -129,7 +129,7 @@ export class KbService {
     await this.assertCategory(dto.categoryId);
     const status = dto.status ?? 'DRAFT';
     const row = await this.run(
-      () => this.db.kbArticle.create({ data: { ...dto, status, publishedAt: status === 'PUBLISHED' ? new Date() : null } }),
+      () => this.db.kbArticle.create({ data: Object.assign({}, dto, { status, publishedAt: status === 'PUBLISHED' ? new Date() : null }) }),
       'An article',
     );
     await this.log(user, meta, 'kb.article.create', 'kb_article', row.id, { slug: row.slug, status });
@@ -142,7 +142,7 @@ export class KbService {
     if (dto.categoryId) await this.assertCategory(dto.categoryId);
     // The first time an article is published it gets its publish date; later edits keep it.
     const publishedAt = dto.status === 'PUBLISHED' && !current.publishedAt ? new Date() : undefined;
-    const row = await this.run(() => this.db.kbArticle.update({ where: { id }, data: { ...dto, ...(publishedAt ? { publishedAt } : {}) } }), 'Article');
+    const row = await this.run(() => this.db.kbArticle.update({ where: { id }, data: Object.assign({}, dto, publishedAt ? { publishedAt } : {}) }), 'Article');
     const action = dto.status && dto.status !== current.status ? `kb.article.${dto.status.toLowerCase()}` : 'kb.article.update';
     await this.log(user, meta, action, 'kb_article', id, { fields: Object.keys(dto) });
     return row;

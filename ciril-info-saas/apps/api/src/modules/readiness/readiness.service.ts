@@ -1,3 +1,4 @@
+import { currentLut } from '../billing/seller.js';
 import { Controller, Get, Injectable, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiTags } from '@nestjs/swagger';
@@ -67,6 +68,7 @@ export class ReadinessService {
       errorTrackingSet: !!this.env('SENTRY_DSN'),
       company: { legalName: text(p['legalName']), gstin: text(p['gstin']), address: text(a['line1']) && text(a['city']) && text(a['postalCode']), stateCode: text(a['stateCode']), email: text(p['email']), phone: text(p['phone']), bank: text(((p['bank'] ?? {}) as Record<string, unknown>)['accountNumber']) || text(((p['bank'] ?? {}) as Record<string, unknown>)['upiId']) },
       tax: { defaultRate: tax ? Number(tax.rate.toString()) : null, defaultName: tax?.name ?? null },
+      exports: { overseasCustomers: await this.db.customerAccount.count({ where: { country: { not: 'IN' } } }), lut: currentLut(p['lut']) !== null },
       catalogue: { publishedPlans, activeDomainEndings, sampleRecords: samples.reduce((n, c) => n + c, 0) },
       legal: { published: LEGAL_SLUGS.length - missing.length, total: LEGAL_SLUGS.length, missing },
       security: { staff: staff.length, staffWithoutMfa: staff.filter((u) => !u.mfaEnabled).length },

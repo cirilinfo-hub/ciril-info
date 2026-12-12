@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { RUNTIME_CONFIG } from '../../../core/config/runtime-config';
 import { firstValueFrom } from 'rxjs';
 import { Icon } from '../../../design-system/icon/icon';
 import { CtaBand } from '../shared/cta-band';
@@ -94,7 +95,7 @@ import { type DomainResult, type DomainSearchResponse, PublicApi } from '../shar
                       <span class="cf-badge" [class]="'cf-badge ' + badge(d).cls">{{ badge(d).label }}</span>
                       @if (d.status === 'AVAILABLE') {
                         <span class="price"><strong>{{ money(d.registerPrice) }}</strong><small>first year · renews {{ money(d.renewPrice) }}</small></span>
-                        <a class="cf-btn cf-btn-primary btn" routerLink="/portal/domains" [queryParams]="{ register: d.domain }" [attr.aria-label]="'Register ' + d.domain">Register</a>
+                        <a class="cf-btn cf-btn-primary btn" [href]="registerUrl(d.domain)" [attr.aria-label]="'Register ' + d.domain">Register</a>
                       }
                     </span>
                   </li>
@@ -127,7 +128,7 @@ import { type DomainResult, type DomainSearchResponse, PublicApi } from '../shar
               </tbody>
             </table>
           </div>
-          <p class="note">Prices are in Indian rupees per year. GST is added at checkout where it applies. Already own a domain elsewhere? <a routerLink="/portal/domains" fragment="transfer">Transfer it to us</a>; the transfer price includes a year's renewal.</p>
+          <p class="note">Prices are in Indian rupees per year. GST is added at checkout where it applies. Already own a domain elsewhere? <a [href]="transferUrl">Transfer it to us</a>; the transfer price includes a year's renewal.</p>
         } @else {
           <div class="cf-alert cf-alert-info" role="note"><ci-icon name="info" /><span>Domain prices will appear here as soon as they are published.</span></div>
         }
@@ -150,6 +151,11 @@ export class Domains {
   protected readonly searching = signal(false);
   protected readonly failed = signal(false);
   protected readonly money = formatMoney;
+  /** The client area is its own site in production (app.cirilinfo.com), so these are full links, not in-app routes. */
+  protected readonly transferUrl = `${RUNTIME_CONFIG.customerPortalUrl}/domains#transfer`;
+  protected registerUrl(domain: string): string {
+    return `${RUNTIME_CONFIG.customerPortalUrl}/domains?register=${encodeURIComponent(domain)}`;
+  }
   /** Answers arrive out of order if someone searches twice quickly; only the newest is shown. */
   private latest = 0;
 

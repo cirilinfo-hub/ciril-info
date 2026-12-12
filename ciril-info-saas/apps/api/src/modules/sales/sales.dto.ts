@@ -5,6 +5,7 @@ import {
   ValidateIf, ValidateNested,
 } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
+import { COUNTRY_CODES, type CountryCode } from '../../common/geo/markets.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 /** An empty string from a form means "clear it". */
@@ -51,6 +52,8 @@ export class InquiryConvertDto {
   @ApiPropertyOptional() @ValidateIf((o: InquiryConvertDto) => !o.tenantId) @Transform(trim) @IsString() @Length(2, 160, { message: 'Enter the organisation name.' }) organisationName?: string;
   @ApiPropertyOptional({ type: ConvertOwnerDto }) @ValidateIf((o: InquiryConvertDto) => !o.tenantId) @ValidateNested() @Type(() => ConvertOwnerDto) owner?: ConvertOwnerDto;
   @ApiPropertyOptional() @IsOptional() @Transform(blankToNull) @ValidateIf((_, v) => v !== null) @Matches(/^\+?[0-9 ()-]{6,24}$/, { message: 'Enter a valid phone number.' }) phone?: string | null;
+  /** Where the new customer is; sets their currency (default India / INR). */
+  @ApiPropertyOptional({ enum: COUNTRY_CODES }) @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
 }
 
 // ---------- quotes ----------

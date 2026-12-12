@@ -7,14 +7,19 @@ import { orderBy, page, skipTake } from '../../common/http/pagination.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser, RequestMeta } from '../auth/auth.types.js';
 import { financialYear, toPaise } from '../billing/billing.logic.js';
+import { type TaxChoice, taxFor } from '../billing/tax.js';
 import { MailService } from '../mail/mail.service.js';
 import { type QuoteLine, quoteNumber, quoteProblem, quoteTotals, toQuoteLines } from './quotes.logic.js';
 import type { QuoteDto, QuoteListQuery, QuotePatchDto } from './sales.dto.js';
 
-/** The default GST rate, as ordering uses it. None configured means no tax is added. */
-export async function defaultTaxPercent(tx: Pick<Tx, 'taxRate'>): Promise<{ percent: number; name: string | null; code: string | null; rate: string | null }> {
-  const t = await tx.taxRate.findFirst({ where: { isActive: true, isDefault: true, country: 'IN' }, orderBy: { createdAt: 'desc' } });
-  return t ? { percent: Number(t.rate.toString()), name: t.name, code: t.code, rate: t.rate.toString() } : { percent: 0, name: null, code: null, rate: null };
+/**
+ * The tax on a quote for this customer, as an order would be taxed: from their country and the state or province of
+ * their default billing address (GST in India; none abroad unless we are registered there).
+ */
+export async function tenantTax(tx: Pick<Tx, 'taxRate' | 'customerAccount' | 'customerAddress'>, tenantId: string): Promise<TaxChoice> {
+  const account = await tx.customerAccount.findUnique({ where: { tenantId }, select: { country: true } });
+  const address = await tx.customerAddress.findFirst({ where: { tenantId }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }], select: { stateCode: true } });
+  return taxFor(tx, account?.country ?? 'IN', address?.stateCode);
 }
 
 /** A quote is valid to the end of its last day in India. */
@@ -53,10 +58,10 @@ export class AdminQuotesService {
     this.portalUrl = config.get('CUSTOMER_PORTAL_URL', { infer: true }).replace(/\/$/, '');
   }
 
-  private async withTotals<T extends { items: { description: string; quantity: number; unitPrice: { toString(): string }; recurring: boolean; sacCode: string | null }[] }>(q: T) {
-    const tax = await defaultTaxPercent(this.db);
+  private async withTotals<T extends { tenantId: string; items: { description: string; quantity: number; unitPrice: { toString(): string }; recurring: boolean; sacCode: string | null }[] }>(q: T) {
+    const tax = await tenantTax(this.db, q.tenantId);
     const t = quoteTotals(toQuoteLines(q.items), tax.percent);
-    return { ...q, taxName: tax.name, totals: { first: t.first, recurring: t.recurring } };
+    return { ...q, taxName: tax.name, exportSale: tax.export, totals: { first: t.first, recurring: t.recurring } };
   }
 
   async list(q: QuoteListQuery) {
@@ -77,10 +82,12 @@ export class AdminQuotesService {
       this.db.quote.count({ where }),
       this.db.quote.groupBy({ by: ['status'], _count: true }),
     ]);
-    const tax = await defaultTaxPercent(this.db);
+    // Tax depends on each customer's country; look it up once per customer on this page.
+    const taxes = new Map<string, TaxChoice>();
+    for (const r of rows) if (!taxes.has(r.tenantId)) taxes.set(r.tenantId, await tenantTax(this.db, r.tenantId));
     return {
       ...page(rows.map(({ items, ...r }) => {
-        const t = quoteTotals(toQuoteLines(items), tax.percent);
+        const t = quoteTotals(toQuoteLines(items), taxes.get(r.tenantId)!.percent);
         return { ...r, total: t.first.total, recurringTotal: t.recurring?.total ?? null };
       }), total, q),
       counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
@@ -106,7 +113,7 @@ export class AdminQuotesService {
   async create(user: AuthUser, dto: QuoteDto, meta: RequestMeta) {
     const now = new Date();
     const { rows, until } = this.check(dto, now);
-    const tenant = await this.db.tenant.findUnique({ where: { id: dto.tenantId }, select: { id: true, status: true } });
+    const tenant = await this.db.tenant.findUnique({ where: { id: dto.tenantId }, select: { id: true, status: true, customerAccount: { select: { currency: true } } } });
     if (!tenant || tenant.status === 'CLOSED') throw new NotFoundException({ code: 'NOT_FOUND', message: 'Customer not found.' });
     if (dto.inquiryId) {
       const inq = await this.db.contactInquiry.findUnique({ where: { id: dto.inquiryId }, select: { tenantId: true } });
@@ -120,7 +127,8 @@ export class AdminQuotesService {
         RETURNING "value"`;
       const q = await tx.quote.create({
         data: {
-          tenantId: tenant.id, inquiryId: dto.inquiryId ?? null, number: quoteNumber(now, seq[0]!.value), title: dto.title, notes: dto.notes ?? null,
+          // In the customer's own currency: the prices typed are in it, and so is the invoice it becomes.
+          tenantId: tenant.id, inquiryId: dto.inquiryId ?? null, number: quoteNumber(now, seq[0]!.value), title: dto.title, notes: dto.notes ?? null, currency: tenant.customerAccount?.currency ?? 'INR',
           billingCycle: dto.billingCycle ?? null, validUntil: until, createdById: user.id,
           items: { create: rows.map((r) => ({ ...r, tenantId: tenant.id })) },
         },
@@ -168,7 +176,7 @@ export class AdminQuotesService {
       if (!email) throw new ConflictException({ code: 'NO_BILLING_EMAIL', message: 'This customer has no billing email to send the quote to.' });
 
       await tx.quote.update({ where: { id }, data: { status: 'SENT', sentAt: now } });
-      const tax = await defaultTaxPercent(tx);
+      const tax = await tenantTax(tx, q.tenantId);
       const t = quoteTotals(toQuoteLines(q.items), tax.percent);
       const link = `${this.portalUrl}/quotes/${id}`;
       await this.mail.enqueue(
@@ -221,9 +229,12 @@ export class AdminQuotesService {
     });
   }
 
-  async tax() {
-    const t = await defaultTaxPercent(this.db);
-    return { percent: t.percent, name: t.name };
+  /** The tax a quote for this customer would carry, and their currency, for the editor's preview. */
+  async tax(tenantId: string | undefined) {
+    if (!tenantId) return { percent: 0, name: null, currency: 'INR', exportSale: false };
+    const account = await this.db.customerAccount.findUnique({ where: { tenantId }, select: { currency: true } });
+    const t = await tenantTax(this.db, tenantId);
+    return { percent: t.percent, name: t.name, currency: account?.currency ?? 'INR', exportSale: t.export };
   }
 
   /** Customers this quote may be written for, for the picker. */

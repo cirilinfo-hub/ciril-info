@@ -140,7 +140,12 @@ export class DnsPage implements OnInit {
   private readonly api = inject(DomainsApi);
   protected readonly describedBy = describedBy;
   protected readonly help = HELP;
-  protected readonly types = TYPES;
+  /** What the DNS service accepts (it may not offer every type, or TTLs as short as ours). */
+  protected readonly allowedTypes = signal<DnsType[]>(TYPES);
+  protected readonly minTtl = signal(300);
+  protected get types() {
+    return TYPES.filter((t) => this.allowedTypes().includes(t));
+  }
   /** From the address: /domains/:id/dns. */
   readonly id = input.required<string>();
 
@@ -165,9 +170,15 @@ export class DnsPage implements OnInit {
   private readonly typeNow = signal<DnsType>('A');
   protected readonly current = computed(() => HELP[this.typeNow()]);
   protected readonly ttlOptions = computed(() => {
+    const min = this.minTtl();
+    const base = TTLS.filter((x) => x.value >= min);
+    if (!base.some((x) => x.value === min)) base.unshift({ value: min, label: this.ttlLabel(min) });
     const t = this.form.controls.ttl.value;
-    return TTLS.some((x) => x.value === t) ? TTLS : [...TTLS, { value: t, label: this.ttlLabel(t) }].sort((a, b) => a.value - b.value);
+    return base.some((x) => x.value === t) || t < min ? base : [...base, { value: t, label: this.ttlLabel(t) }].sort((a, b) => a.value - b.value);
   });
+  private defaultTtl() {
+    return Math.max(3600, this.minTtl());
+  }
 
   constructor() {
     this.form.controls.type.valueChanges.subscribe((t) => this.typeNow.set(t));
@@ -189,6 +200,8 @@ export class DnsPage implements OnInit {
       const r = await this.api.dns(this.id());
       this.domain.set(r.domain);
       this.records.set(r.records);
+      if (r.types?.length) this.allowedTypes.set(r.types);
+      if (r.minTtl) this.minTtl.set(r.minTtl);
       this.unavailable.set(false);
     } catch (e) {
       const err = toApiError(e);
@@ -202,7 +215,7 @@ export class DnsPage implements OnInit {
   protected openNew() {
     this.error.set(null);
     this.editing.set(null);
-    this.form.reset({ type: 'A', name: '', content: '', priority: '', ttl: 3600 });
+    this.form.reset({ type: 'A', name: '', content: '', priority: '', ttl: this.defaultTtl() });
     this.typeNow.set('A');
     this.form.controls.type.enable();
     this.formOpen.set(true);

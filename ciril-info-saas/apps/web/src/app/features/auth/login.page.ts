@@ -8,6 +8,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
+import { DOMAIN_NAME } from './register.page';
 
 @Component({
   selector: 'ci-login-page',
@@ -60,7 +61,7 @@ import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
           </button>
         </form>
         @if (auth.portal === 'customer') {
-          <p class="row" style="justify-content:center">New to Ciril Info?&nbsp;<a [routerLink]="auth.link('/register')">Create an account</a></p>
+          <p class="row" style="justify-content:center">New to Ciril Info?&nbsp;<a [routerLink]="auth.link('/register')" [queryParams]="signupQuery">Create an account</a></p>
         }
       } @else {
         <form [formGroup]="mfaForm" (ngSubmit)="verify()" novalidate>
@@ -93,6 +94,14 @@ export class LoginPage {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
   protected readonly describedBy = describedBy;
+  /** Someone sent here to register a domain who has no account yet: sign-up keeps the domain for after they verify. */
+  protected readonly signupQuery = (() => {
+    const ret = this.route.snapshot.queryParamMap.get('returnUrl');
+    if (!ret) return {};
+    const u = new URL(ret, 'https://x.invalid');
+    const domain = u.searchParams.get('register')?.toLowerCase();
+    return u.pathname === this.auth.link('/domains') && domain && DOMAIN_NAME.test(domain) ? { domain } : {};
+  })();
 
   protected readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.email]],

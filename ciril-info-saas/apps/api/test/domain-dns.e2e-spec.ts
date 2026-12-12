@@ -168,8 +168,6 @@ describe('Domain DNS (e2e)', () => {
   describe('when the panel misbehaves', () => {
     const real = () => gateway.provider;
     const swap = (p: DnsProvider) => ((gateway as { provider: DnsProvider }).provider = p);
-    const original = gateway ? undefined : undefined;
-    void original;
 
     it('reports a panel that is not answering as temporary, and one that refuses as a problem, without the panel’s own words', async () => {
       const keep = real();

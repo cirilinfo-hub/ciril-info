@@ -140,7 +140,7 @@ describe('Coupons (e2e)', () => {
     it('two customers racing for the last redemption: exactly one wins', async () => {
       await http().post(api('admin/coupons')).set(auth(admin)).send({ code: code('LAST'), discountType: 'PERCENT', discountValue: 20, maxRedemptions: 1 }).expect(201);
       const results = await Promise.all([alice, bob].map((c) => http().post(api('orders')).set(auth(c.token)).send({ planId, billingCycle: 'YEARLY', couponCode: code('LAST') })));
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.map((r) => r.status).sort((a: number, b: number) => a - b)).toEqual([201, 409]);
       expect((await db.coupon.findUniqueOrThrow({ where: { code: code('LAST') } })).redemptions).toBe(1);
       await quote(bob.token, code('LAST')).expect(409);
       // The limit cannot be set below what has been used.

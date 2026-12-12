@@ -154,14 +154,14 @@ describe('Billing (e2e)', () => {
     it('two simultaneous payments charge once', async () => {
       const o = await http().post(api('orders')).set(auth(alice.token)).send({ planId, billingCycle: 'YEARLY' }).expect(201);
       const results = await Promise.all([0, 1].map(() => http().post(api(`invoices/${o.body.invoice.id}/pay`)).set(auth(alice.token)).send({})));
-      expect(results.map((x) => x.status).sort()).toEqual([200, 409]);
+      expect(results.map((x) => x.status).sort((a: number, b: number) => a - b)).toEqual([200, 409]);
       expect(await db.payment.count({ where: { invoiceId: o.body.invoice.id, status: 'SUCCEEDED' } })).toBe(1);
     });
 
     it('lists and shows invoices, subscriptions and the payment trail', async () => {
       const inv = await http().get(api(`invoices/${invoiceId}`)).set(auth(alice.token)).expect(200);
       expect(inv.body.items).toHaveLength(2);
-      expect(inv.body.payments.map((p: { status: string }) => p.status).sort()).toEqual(['FAILED', 'SUCCEEDED']);
+      expect(inv.body.payments.map((p: { status: string }) => p.status).sort((a: string, b: string) => a.localeCompare(b))).toEqual(['FAILED', 'SUCCEEDED']);
       expect(inv.body.testMode).toBe(true);
       const list = await http().get(api('invoices?status=PAID')).set(auth(alice.token)).expect(200);
       expect(list.body.data.some((i: { id: string }) => i.id === invoiceId)).toBe(true);

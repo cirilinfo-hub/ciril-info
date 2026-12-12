@@ -38,8 +38,8 @@ export function configureApp(app: NestExpressApplication) {
     maxAge: 600,
   });
 
-  // All business endpoints live under /api/v1. Health checks stay at /health.
-  app.setGlobalPrefix('api', { exclude: [{ path: 'health/*path', method: RequestMethod.GET }] });
+  // All business endpoints live under /api/v1. Health checks stay at /health, discovery documents at /.well-known.
+  app.setGlobalPrefix('api', { exclude: [{ path: 'health/*path', method: RequestMethod.GET }, { path: '.well-known/*path', method: RequestMethod.GET }] });
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
 
   app.useGlobalPipes(

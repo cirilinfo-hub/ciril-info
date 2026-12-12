@@ -127,7 +127,7 @@ export class DomainsApi {
     return firstValueFrom(this.http.post<{ domain: CustomerDomain; invoice: { id: string; number: string } }>(`${this.base}/transfers`, { domain, authCode }));
   }
   dns(domainId: string) {
-    return firstValueFrom(this.http.get<{ domain: string; records: DnsRecordView[] }>(`${this.base}/${domainId}/dns`));
+    return firstValueFrom(this.http.get<{ domain: string; records: DnsRecordView[]; minTtl?: number; types?: DnsType[] }>(`${this.base}/${domainId}/dns`));
   }
   addDns(domainId: string, body: DnsRecordBody) {
     return firstValueFrom(this.http.post<DnsRecordView>(`${this.base}/${domainId}/dns`, body));

@@ -6,6 +6,8 @@ import type { Env } from '../../config/env.js';
 import { SecretBox } from '../../common/security/crypto.js';
 import { RbacService } from '../rbac/rbac.service.js';
 import { AuthController } from './auth.controller.js';
+import { WellKnownController } from './well-known.controller.js';
+import { AssistantTokenService } from './assistant-token.service.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService, SECRET_BOX } from './auth.service.js';
 import { PasswordService } from './password.service.js';
@@ -21,12 +23,13 @@ import { TokenService } from './token.service.js';
       useFactory: (config: ConfigService<Env, true>) => ({ secret: config.get('JWT_ACCESS_SECRET', { infer: true }) }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, WellKnownController],
   providers: [
     AuthService,
     PasswordService,
     SessionService,
     TokenService,
+    AssistantTokenService,
     RbacService,
     {
       provide: SECRET_BOX,
@@ -37,6 +40,6 @@ import { TokenService } from './token.service.js';
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
   ],
-  exports: [RbacService, PasswordService, SessionService, TokenService, SECRET_BOX],
+  exports: [RbacService, PasswordService, SessionService, TokenService, AssistantTokenService, SECRET_BOX],
 })
 export class AuthModule {}

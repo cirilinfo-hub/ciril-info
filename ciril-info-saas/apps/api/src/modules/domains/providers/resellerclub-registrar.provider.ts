@@ -13,6 +13,9 @@ import {
 } from './registrar-provider.js';
 import { splitPhone } from './registrar-phone.js';
 
+/** A field of a reply as text, whatever type the service sent. */
+const fieldText = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value));
+
 export const RESELLERCLUB_LIVE = 'https://httpapi.com/api';
 export const RESELLERCLUB_TEST = 'https://test.httpapi.com/api';
 
@@ -343,8 +346,8 @@ export class ResellerClubRegistrarProvider implements RegistrarProvider {
     } catch {
       body = null;
     }
-    const err = body && typeof body === 'object' && !Array.isArray(body) && ['error', 'failed'].includes(String((body as { status?: unknown }).status ?? '').toLowerCase())
-      ? String((body as { message?: unknown; error?: unknown }).message ?? (body as { error?: unknown }).error ?? '')
+    const err = body && typeof body === 'object' && !Array.isArray(body) && ['error', 'failed'].includes(fieldText((body as { status?: unknown }).status).toLowerCase())
+      ? fieldText((body as { message?: unknown; error?: unknown }).message ?? (body as { error?: unknown }).error)
       : null;
     if (res.status === 401 || res.status === 403 || (err !== null && /auth|access denied|not authori[sz]ed|ip address/i.test(err))) {
       throw new RegistrarError(`ResellerClub refused the request${err ? `: ${err}` : ` (HTTP ${res.status})`}. Check RESELLERCLUB_RESELLER_ID and RESELLERCLUB_API_KEY, and that this server's IP address is on the allowed list in the ResellerClub panel (Settings > API).`, false, 'REGISTRAR_ACCESS_DENIED');

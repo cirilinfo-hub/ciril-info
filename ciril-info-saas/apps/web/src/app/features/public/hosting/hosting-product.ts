@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Icon } from '../../../design-system/icon/icon';
 import { ClaimsStrip } from '../shared/claims-strip';
@@ -10,6 +9,7 @@ import { FreeAppsSection } from '../shared/free-apps-section';
 import { PageHero } from '../shared/page-hero';
 import { fromPrice } from '../shared/plan-pricing';
 import { PlansExplorer } from '../shared/plans-explorer';
+import { Seo } from '../../../core/seo/seo';
 import { PublicApi } from '../shared/public-api';
 import { Reveal } from '../shared/reveal';
 import { SectionHead } from '../shared/section-head';
@@ -78,7 +78,7 @@ import { TestimonialsSection } from '../shared/testimonials-section';
   `,
 })
 export class HostingProduct {
-  private readonly title = inject(Title);
+  private readonly seo = inject(Seo);
   private readonly catalog = toSignal(inject(PublicApi).catalog());
   readonly slug = input.required<string>();
 
@@ -95,6 +95,10 @@ export class HostingProduct {
   protected from = (p: { plans: Parameters<typeof fromPrice>[0] }) => fromPrice(p.plans);
 
   constructor() {
-    effect(() => this.title.setTitle(`${this.product()?.name ?? this.pretty()} — Ciril Info`));
+    effect(() => {
+      const product = this.product();
+      const name = product?.name ?? this.pretty();
+      this.seo.page(`${name} — Ciril Info`, product?.description ?? `${name} plans and prices from Ciril Info.`);
+    });
   }
 }

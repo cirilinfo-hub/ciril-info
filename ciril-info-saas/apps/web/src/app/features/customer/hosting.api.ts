@@ -15,12 +15,90 @@ export interface HostingAccount {
   createdAt: string;
   subscriptionId: string | null;
   plan: { id: string; name: string };
+  /** True when this account is run from the client area (its server's panel supports it). */
+  manageable: boolean;
+}
+
+export type PanelUsageKey = 'sites' | 'databases' | 'mailboxes' | 'emailDomains' | 'ftpAccounts' | 'sftpAccounts' | 'cronJobs' | 'backupPlans';
+
+/** The account at a glance, read live from its server. */
+export interface PanelOverview {
+  domain: string;
+  username: string;
+  website: { enabled: boolean; status: string; ip: string | null; phpVersion: string | null; documentRoot: string | null; httpsRedirect: boolean; hasCertificate: boolean };
+  disk: { usedMb: number | null; limitMb: number | null };
+  usage: { key: PanelUsageKey; used: number; limit: number | null }[];
+  links: { webmail: string; phpMyAdmin: string };
 }
 
 export interface AwaitingSetup {
   subscriptionId: string;
   description: string;
   paidOn: string;
+}
+
+export interface PanelDatabase {
+  id: number;
+  name: string;
+  sizeMb: number;
+  busy: boolean;
+  users: { id: number; login: string }[];
+}
+
+/** A login made on the server, shown once. */
+export interface PanelSecret {
+  login: string;
+  password: string;
+}
+
+export interface PanelSsl {
+  certificate: { type: 'letsencrypt' | 'other'; expiresAt: string | null } | null;
+  issuing: boolean;
+  httpsRedirect: boolean;
+  dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
+}
+
+export interface PanelMailbox {
+  id: number;
+  address: string;
+  login: string;
+  quotaMb: number;
+  usedMb: number;
+  enabled: boolean;
+  busy: boolean;
+  aliases: string[];
+  forwards: string[];
+}
+
+export interface PanelEmail {
+  domain: string;
+  enabled: boolean;
+  mailboxes: PanelMailbox[];
+  records: { type: 'A' | 'MX' | 'TXT'; name: string; value: string; priority?: number }[];
+}
+
+export interface PanelFile {
+  name: string;
+  dir: boolean;
+  size: number | null;
+  modified: string | null;
+  perms: string;
+}
+
+export interface PanelFtpAccount {
+  id: number;
+  kind: 'ftp' | 'sftp';
+  login: string;
+  folder: string;
+  enabled: boolean;
+  busy: boolean;
+}
+
+export type PhpSetting = 'memory_limit' | 'upload_max_filesize' | 'post_max_size' | 'max_execution_time' | 'max_input_vars' | 'display_errors';
+
+export interface PanelPhp {
+  version: string | null;
+  settings: { name: PhpSetting; value: string; serverDefault: string }[];
 }
 
 /** What a customer is shown for each state, in plain words. Panel and server details never reach the browser. */
@@ -48,6 +126,99 @@ export class HostingApi {
   }
   setUp(subscriptionId: string, domain: string) {
     return firstValueFrom(this.http.post<HostingAccount>(this.base, { subscriptionId, domain }));
+  }
+  overview(id: string) {
+    return firstValueFrom(this.http.get<PanelOverview>(`${this.base}/${id}/panel`));
+  }
+  databases(id: string) {
+    return firstValueFrom(this.http.get<PanelDatabase[]>(`${this.base}/${id}/panel/databases`));
+  }
+  createDatabase(id: string, name: string) {
+    return firstValueFrom(this.http.post<{ database: string; user: PanelSecret }>(`${this.base}/${id}/panel/databases`, { name }));
+  }
+  addDatabaseUser(id: string, databaseId: number, name: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/databases/${databaseId}/users`, { name }));
+  }
+  resetDatabasePassword(id: string, userId: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/database-users/${userId}/password`, {}));
+  }
+  deleteDatabase(id: string, databaseId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/databases/${databaseId}`));
+  }
+  deleteDatabaseUser(id: string, userId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/database-users/${userId}`));
+  }
+  ssl(id: string) {
+    return firstValueFrom(this.http.get<PanelSsl>(`${this.base}/${id}/panel/ssl`));
+  }
+  issueCertificate(id: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/ssl`, {}));
+  }
+  setHttpsRedirect(id: string, enabled: boolean) {
+    return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/ssl/redirect`, { enabled }));
+  }
+  email(id: string) {
+    return firstValueFrom(this.http.get<PanelEmail>(`${this.base}/${id}/panel/email`));
+  }
+  enableEmail(id: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/email`, {}));
+  }
+  createMailbox(id: string, login: string, quotaMb: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes`, { login, quotaMb }));
+  }
+  updateMailbox(id: string, mailboxId: number, change: { quotaMb?: number; aliases?: string[]; forwards?: string[] }) {
+    return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/mailboxes/${mailboxId}`, change));
+  }
+  resetMailboxPassword(id: string, mailboxId: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes/${mailboxId}/password`, {}));
+  }
+  deleteMailbox(id: string, mailboxId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/mailboxes/${mailboxId}`));
+  }
+  listFiles(id: string, path: string) {
+    return firstValueFrom(this.http.get<{ path: string; entries: PanelFile[] }>(`${this.base}/${id}/panel/files`, { params: { path } }));
+  }
+  readFile(id: string, path: string) {
+    return firstValueFrom(this.http.get<{ path: string; content: string }>(`${this.base}/${id}/panel/files/content`, { params: { path } }));
+  }
+  writeFile(id: string, path: string, content: string) {
+    return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/files/content`, { path, content }));
+  }
+  uploadFile(id: string, folder: string, file: File) {
+    const form = new FormData();
+    form.append('folder', folder);
+    form.append('file', file, file.name);
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/files/upload`, form));
+  }
+  downloadFile(id: string, path: string) {
+    return firstValueFrom(this.http.get(`${this.base}/${id}/panel/files/download`, { params: { path }, responseType: 'blob' }));
+  }
+  createFolder(id: string, folder: string, name: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/files/folders`, { folder, name }));
+  }
+  deleteFiles(id: string, paths: string[]) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/files/delete`, { paths }));
+  }
+  renameFile(id: string, path: string, name: string) {
+    return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/files/rename`, { path, name }));
+  }
+  ftpAccounts(id: string) {
+    return firstValueFrom(this.http.get<PanelFtpAccount[]>(`${this.base}/${id}/panel/ftp`));
+  }
+  createFtpAccount(id: string, kind: 'ftp' | 'sftp', name: string, folder: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/ftp`, { kind, name, folder }));
+  }
+  resetFtpPassword(id: string, kind: 'ftp' | 'sftp', ftpId: number) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/ftp/${kind}/${ftpId}/password`, {}));
+  }
+  deleteFtpAccount(id: string, kind: 'ftp' | 'sftp', ftpId: number) {
+    return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/ftp/${kind}/${ftpId}`));
+  }
+  php(id: string) {
+    return firstValueFrom(this.http.get<PanelPhp>(`${this.base}/${id}/panel/php`));
+  }
+  setPhp(id: string, settings: Partial<Record<PhpSetting, string>>) {
+    return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/php`, { settings }));
   }
   /** A new control panel password, shown once. The previous one stops working. */
   panelLogin(id: string) {

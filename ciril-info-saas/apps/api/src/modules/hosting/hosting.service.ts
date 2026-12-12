@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import { HostingGateway } from './hosting-gateway.js';
+import { HostingPanelService } from './hosting-panel.service.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { HOSTING_PRODUCT_TYPES, normaliseDomain } from './hosting-rules.js';
 import type { SetUpHostingDto } from './hosting.dto.js';
@@ -18,11 +19,12 @@ export class HostingService {
     private readonly db: TenantPrisma,
     private readonly platform: PlatformPrisma,
     private readonly gateway: HostingGateway,
+    private readonly panel: HostingPanelService,
   ) {}
 
   /** The organisation's hosting accounts, and the paid hosting services still waiting for a domain. */
-  list(ctx: TenantContext) {
-    return this.db.run(ctx, async (tx) => {
+  async list(ctx: TenantContext) {
+    const r = await this.db.run(ctx, async (tx) => {
       const accounts = await tx.hostingAccount.findMany({ select: accountSelect, orderBy: { createdAt: 'desc' } });
       const waiting = await tx.subscription.findMany({
         where: {
@@ -35,14 +37,15 @@ export class HostingService {
       });
       return { manualSetup: this.gateway.mode === 'manual', accounts, awaitingSetup: waiting.map((s) => ({ subscriptionId: s.id, description: s.items[0]?.description ?? 'Hosting plan', paidOn: s.createdAt })) };
     });
+    // manageable: the account can be run from the client area (its server's panel supports it).
+    const manageable = await this.panel.manageable(r.accounts.map((a) => a.id));
+    return { ...r, accounts: r.accounts.map((a) => ({ ...a, manageable: manageable.has(a.id) })) };
   }
 
-  get(ctx: TenantContext, id: string) {
-    return this.db.run(ctx, async (tx) => {
-      const a = await tx.hostingAccount.findUnique({ where: { id }, select: accountSelect });
-      if (!a) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
-      return a;
-    });
+  async get(ctx: TenantContext, id: string) {
+    const a = await this.db.run(ctx, (tx) => tx.hostingAccount.findUnique({ where: { id }, select: accountSelect }));
+    if (!a) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
+    return { ...a, manageable: (await this.panel.manageable([a.id])).has(a.id) };
   }
 
   /**

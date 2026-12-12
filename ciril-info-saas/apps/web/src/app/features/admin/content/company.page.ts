@@ -84,6 +84,18 @@ import { AdminPage } from '../shared/admin-page';
             <ci-field label="UPI ID" for="b-upi" [control]="form.controls.bank.controls.upiId" [optional]="true" hint="For example name@bank."><input id="b-upi" class="cf-input" formControlName="upiId" [attr.aria-describedby]="describedBy('b-upi', form.controls.bank.controls.upiId, true)" /></ci-field>
           </div>
         </fieldset>
+        <fieldset>
+          <legend>Export of services (LUT)</legend>
+          <p class="cf-help">Your Letter of Undertaking from the GST portal (form GST RFD-11). While it is in force, invoices to customers outside India carry no IGST and print “Supply meant for export under LUT (ARN …) without payment of IGST”. A LUT covers one financial year, 1 April to 31 March: enter the new one each April.</p>
+          <div class="two" formGroupName="lut">
+            <ci-field label="ARN" for="lut-arn" [control]="form.controls.lut.controls.arn" [optional]="true" hint="The acknowledgement reference number, for example AD330426000123X.">
+              <input id="lut-arn" class="cf-input" autocapitalize="characters" maxlength="20" formControlName="arn" [attr.aria-describedby]="describedBy('lut-arn', form.controls.lut.controls.arn, true)" />
+            </ci-field>
+            <span></span>
+            <ci-field label="Valid from" for="lut-from" [control]="form.controls.lut.controls.validFrom" [optional]="true"><input id="lut-from" class="cf-input" type="date" formControlName="validFrom" /></ci-field>
+            <ci-field label="Valid to" for="lut-to" [control]="form.controls.lut.controls.validTo" [optional]="true"><input id="lut-to" class="cf-input" type="date" formControlName="validTo" /></ci-field>
+          </div>
+        </fieldset>
         <div class="actions"><button type="submit" class="cf-btn cf-btn-primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save Changes' }}</button></div>
         }
       </form>
@@ -114,6 +126,7 @@ export class CompanyPage extends AdminPage implements OnInit {
     address: inject(NonNullableFormBuilder).group({
       line1: [''], line2: [''], city: [''], state: [''], stateCode: [''], postalCode: [''], country: ['IN'],
     }),
+    lut: inject(NonNullableFormBuilder).group({ arn: ['', Validators.pattern(/^$|^[A-Za-z0-9]{10,20}$/)], validFrom: [''], validTo: [''] }),
   });
 
   async ngOnInit() {

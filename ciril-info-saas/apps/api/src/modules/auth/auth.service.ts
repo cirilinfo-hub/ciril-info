@@ -15,6 +15,7 @@ import { PlatformPrisma } from '../../database/prisma-clients.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { SecretBox, randomToken, sha256Hex } from '../../common/security/crypto.js';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from '../../common/security/totp.js';
+import { type CountryCode, currencyFor } from '../../common/geo/markets.js';
 import { AuditService } from '../audit/audit.service.js';
 import { MailService } from '../mail/mail.service.js';
 import { RbacService } from '../rbac/rbac.service.js';
@@ -70,7 +71,7 @@ export class AuthService {
    * email instead — so the endpoint cannot be used to discover accounts.
    */
   async register(
-    input: { firstName: string; lastName: string; email: string; password: string; organisationName: string; phone?: string },
+    input: { firstName: string; lastName: string; email: string; password: string; organisationName: string; phone?: string; country?: CountryCode },
     meta: RequestMeta,
   ): Promise<void> {
     const email = input.email.trim().toLowerCase();
@@ -117,6 +118,8 @@ export class AuthService {
                   billingEmail: email,
                   companyName: input.organisationName.trim(),
                   phone: input.phone?.trim() || null,
+                  country: input.country ?? 'IN',
+                  currency: currencyFor(input.country ?? 'IN'),
                 },
               },
             },
@@ -134,7 +137,8 @@ export class AuthService {
       } catch (err) {
         // Retry only on a collision of the random account number / slug.
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          const target = String((err.meta as { target?: unknown } | undefined)?.target ?? '');
+          // The column name, or a list of them, depending on the database driver.
+          const target = JSON.stringify((err.meta as { target?: unknown } | undefined)?.target ?? '');
           if (target.includes('email')) return; // concurrent registration of the same email
           continue;
         }

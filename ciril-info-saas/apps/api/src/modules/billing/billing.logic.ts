@@ -97,8 +97,12 @@ export function computeTotals(lines: readonly PricedLine[], taxPercent: number):
 }
 
 export interface GstSplit {
-  /** INTRA: seller and buyer are in the same state (CGST + SGST). INTER: different states (IGST). UNKNOWN: a state is missing, so one GST line. */
-  kind: 'INTRA' | 'INTER' | 'UNKNOWN';
+  /**
+   * INTRA: seller and buyer are in the same state (CGST + SGST). INTER: different states (IGST). UNKNOWN: a state is
+   * missing, so one GST line. EXPORT: the buyer is outside India, so no Indian GST; any tax is the buyer's country's own
+   * (in `gst`).
+   */
+  kind: 'INTRA' | 'INTER' | 'UNKNOWN' | 'EXPORT';
   cgst: string;
   sgst: string;
   igst: string;
@@ -109,7 +113,8 @@ export interface GstSplit {
  * Splits a tax amount the way a GST invoice shows it. Same state: half CGST, half SGST (an odd paisa goes to SGST).
  * Different states: all IGST. When either state is not on record the split is not guessed, and one GST line is shown.
  */
-export function gstSplit(taxPaise: number, sellerStateCode?: string | null, buyerStateCode?: string | null): GstSplit {
+export function gstSplit(taxPaise: number, sellerStateCode?: string | null, buyerStateCode?: string | null, buyerCountry?: string | null): GstSplit {
+  if (buyerCountry && buyerCountry !== 'IN') return { kind: 'EXPORT', cgst: '0.00', sgst: '0.00', igst: '0.00', gst: fromPaise(taxPaise) };
   if (sellerStateCode && buyerStateCode) {
     if (sellerStateCode === buyerStateCode) {
       const cgst = Math.floor(taxPaise / 2);

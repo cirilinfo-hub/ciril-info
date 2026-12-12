@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
+import { formatAmount } from '../../core/markets/markets';
 
 export type InvoiceStatus = 'DRAFT' | 'ISSUED' | 'PAID' | 'PARTIALLY_PAID' | 'OVERDUE' | 'VOID' | 'REFUNDED';
 export type SubscriptionStatus = 'PENDING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED' | 'EXPIRED' | 'SUSPENDED';
@@ -39,7 +40,7 @@ export interface InvoiceRow {
 
 export interface InvoiceDetail extends InvoiceRow {
   testMode: boolean;
-  billingSnapshot: { quote?: { id: string; number: string; title: string } | null; coupon?: { code: string; discount: string } | null; seller?: { name?: string; gstin?: string; email?: string; phone?: string; address?: { line1?: string; line2?: string; city?: string; state?: string; stateCode?: string; postalCode?: string }; bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string } }; buyer?: { accountNo?: string; name?: string | null; email?: string; gstin?: string | null; address?: { line1: string; line2?: string | null; city: string; state: string; stateCode?: string | null; postalCode: string } | null } } | null;
+  billingSnapshot: { tax?: { name?: string | null; rate?: string; export?: boolean; lut?: string | null; country?: string } | null; quote?: { id: string; number: string; title: string } | null; coupon?: { code: string; discount: string } | null; seller?: { name?: string; gstin?: string; email?: string; phone?: string; address?: { line1?: string; line2?: string; city?: string; state?: string; stateCode?: string; postalCode?: string }; bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string } }; buyer?: { accountNo?: string; name?: string | null; email?: string; gstin?: string | null; taxId?: string | null; country?: string; address?: { line1: string; line2?: string | null; city: string; state: string; stateCode?: string | null; postalCode: string } | null } } | null;
   discountTotal: string;
   items: (Quote['lines'][number] & { sacCode?: string | null })[];
   payments: { id: string; provider: string; status: string; amount: string; method: string | null; failureReason: string | null; createdAt: string }[];
@@ -210,5 +211,5 @@ export const SUBSCRIPTION_BADGE: Record<SubscriptionStatus, { cls: string; label
   EXPIRED: { cls: 'cf-badge-neutral', label: 'Expired' },
 };
 
-export const money = (amount: string | number, currency = 'INR') =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency, maximumFractionDigits: 2 }).format(Number(amount));
+/** An amount in its own currency's style (₹ in Indian grouping, $, CA$, A$). */
+export const money = (amount: string | number, currency = 'INR') => formatAmount(amount, currency);

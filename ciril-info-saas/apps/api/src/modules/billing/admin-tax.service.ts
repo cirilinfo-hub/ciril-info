@@ -2,7 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { COUNTRY_CODES, type CountryCode, market, regionName } from '../../common/geo/markets.js';
 import { PlatformPrisma } from '../../database/prisma-clients.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser, RequestMeta } from '../auth/auth.types.js';
@@ -10,13 +11,20 @@ import { CurrentUser, ReqMeta, RequirePlatform } from '../auth/decorators.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
-const select = { id: true, name: true, code: true, rate: true, country: true, isDefault: true, isActive: true, createdAt: true } as const;
+const select = { id: true, name: true, code: true, rate: true, country: true, region: true, isDefault: true, isActive: true, createdAt: true } as const;
 
 export class TaxRateDto {
   @Transform(trim) @IsString() @MinLength(1) @MaxLength(80) name!: string;
   @Transform(upper) @Matches(/^[A-Z]{2,16}$/, { message: 'Use 2 to 16 capital letters, such as GST or IGST.' }) code!: string;
   @Type(() => Number) @IsNumber({ maxDecimalPlaces: 3 }, { message: 'The rate is a percentage with up to three decimals.' }) @Min(0) @Max(100) rate!: number;
   @IsOptional() @IsBoolean() isDefault?: boolean;
+  /**
+   * Whose tax this is: India (GST, the default) or a country we have registered in (Australian GST, Canadian GST/HST,
+   * a US state's sales tax). Sales to a country with no active rate are exports with no tax added.
+   */
+  @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
+  /** Abroad only: a state or province this rate is for (for example Ontario's HST). Empty: the whole country. */
+  @IsOptional() @Transform(upper) @Matches(/^[A-Z0-9]{2,3}$/, { message: 'Choose a state or province.' }) region?: string;
 }
 
 /** The code stays fixed once a rate exists. A default is changed by making another rate the default. */
@@ -43,17 +51,22 @@ export class AdminTaxService {
   }
 
   async create(user: AuthUser, dto: TaxRateDto, meta: RequestMeta) {
+    const country = dto.country ?? 'IN';
+    // In India the state decides CGST/SGST vs IGST, not the rate, so Indian rates are for the whole country.
+    if (dto.region && country === 'IN') throw new BadRequestException({ code: 'VALIDATION_FAILED', message: 'Indian GST rates apply to the whole country.' });
+    if (dto.region && !regionName(country, dto.region)) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: `Choose a ${market(country).regionLabel.toLowerCase()} in ${market(country).name}.` });
+    const region = dto.region ?? null;
     const t = await this.db.$transaction(async (tx) => {
-      if (await tx.taxRate.findFirst({ where: { code: dto.code, country: 'IN', rate: dto.rate.toFixed(3), isActive: true }, select: { id: true } })) {
+      if (await tx.taxRate.findFirst({ where: { code: dto.code, country, region, rate: dto.rate.toFixed(3), isActive: true }, select: { id: true } })) {
         throw new ConflictException({ code: 'TAX_RATE_EXISTS', message: `A ${dto.code} rate of ${dto.rate}% already exists.` });
       }
-      // The first rate ever added is the default, so tax is not silently left off.
-      const hasDefault = await tx.taxRate.count({ where: { isDefault: true, isActive: true, country: 'IN' } });
-      const makeDefault = dto.isDefault === true || hasDefault === 0;
-      if (makeDefault) await tx.taxRate.updateMany({ where: { country: 'IN', isDefault: true }, data: { isDefault: false } });
-      return tx.taxRate.create({ data: { name: dto.name, code: dto.code, rate: dto.rate.toFixed(3), country: 'IN', isDefault: makeDefault, isActive: true }, select });
+      // The first rate for a country is its default, so tax is not silently left off. Regional rates are never the default.
+      const hasDefault = await tx.taxRate.count({ where: { isDefault: true, isActive: true, country } });
+      const makeDefault = !region && (dto.isDefault === true || hasDefault === 0);
+      if (makeDefault) await tx.taxRate.updateMany({ where: { country, isDefault: true }, data: { isDefault: false } });
+      return tx.taxRate.create({ data: { name: dto.name, code: dto.code, rate: dto.rate.toFixed(3), country, region, isDefault: makeDefault, isActive: true }, select });
     });
-    await this.audit.record({ action: 'tax_rate.create', actorId: user.id, entityType: 'tax_rate', entityId: t.id, metadata: { code: t.code, rate: t.rate.toString(), isDefault: t.isDefault }, meta });
+    await this.audit.record({ action: 'tax_rate.create', actorId: user.id, entityType: 'tax_rate', entityId: t.id, metadata: { code: t.code, rate: t.rate.toString(), isDefault: t.isDefault, country: t.country, region: t.region }, meta });
     return t;
   }
 
