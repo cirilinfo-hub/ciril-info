@@ -425,6 +425,30 @@ test.describe('Domains', () => {
     await expect(table.getByRole('row', { name: /www/ })).toHaveCount(0);
   });
 
+  test('where the DNS service keeps one TTL for the zone, the customer is not asked for one', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'runs once');
+    test.setTimeout(120_000);
+    const tld = `pw${rand()}`;
+    const name = `pwttl${rand()}`;
+    const email = await newCustomer('domttl');
+    fixture('add-domain', email, name, tld, '300');
+    // The browser-test API runs the pretend panel, which has a TTL per record; a Plesk answer is supplied here.
+    await page.route(/\/api\/v1\/domains\/[^/]+\/dns$/, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), fixedTtl: 3600 } });
+    });
+    await page.goto('/portal/login');
+    await page.getByLabel('Email address').fill(email);
+    await page.getByLabel('Password').fill(CUSTOMER_PASSWORD);
+    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('complementary').getByRole('link', { name: 'Domains' }).click();
+    await page.getByRole('link', { name: `Manage DNS for ${name}.${tld}` }).click();
+    await page.getByRole('button', { name: 'Add record' }).click();
+    const add = page.getByRole('dialog', { name: 'Add a record' });
+    await expect(add.getByLabel('Points to')).toBeVisible();
+    await expect(add.getByLabel('TTL')).toHaveCount(0);
+  });
+
   test('a customer moves a domain away: staff release it with its code, the customer reads it, and staff mark it gone', async ({ page, browser }, info) => {
     test.skip(info.project.name !== 'desktop', 'runs once');
     test.setTimeout(180_000);

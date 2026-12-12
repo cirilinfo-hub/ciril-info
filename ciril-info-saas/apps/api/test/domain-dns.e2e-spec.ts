@@ -165,6 +165,23 @@ describe('Domain DNS (e2e)', () => {
     });
   });
 
+  describe('a panel with one TTL for the whole zone', () => {
+    it('says so, and stores that TTL whatever the customer asked for', async () => {
+      const keep = gateway.provider;
+      const fixed: DnsProvider = { id: 'PLESK', fixedTtl: 3600, list: keep.list.bind(keep), add: keep.add.bind(keep), update: keep.update.bind(keep), remove: keep.remove.bind(keep) };
+      const swap = (p: DnsProvider) => ((gateway as { provider: DnsProvider }).provider = p);
+      try {
+        swap(fixed);
+        expect((await http().get(dns()).set(auth(alice.token)).expect(200)).body.fixedTtl).toBe(3600);
+        await add({ type: 'A', name: 'onettl', content: '1.2.3.4', ttl: 600 }).expect(201);
+        expect((await find('A', 'onettl'))?.ttl).toBe(3600);
+      } finally {
+        swap(keep);
+      }
+      expect((await http().get(dns()).set(auth(alice.token)).expect(200)).body.fixedTtl).toBeNull();
+    });
+  });
+
   describe('when the panel misbehaves', () => {
     const real = () => gateway.provider;
     const swap = (p: DnsProvider) => ((gateway as { provider: DnsProvider }).provider = p);

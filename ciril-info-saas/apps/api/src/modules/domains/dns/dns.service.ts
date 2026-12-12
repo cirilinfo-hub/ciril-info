@@ -10,6 +10,7 @@ import type { DnsProvider } from './dns-provider.js';
 import { DNS_TYPES, type DnsRecord, type DnsRecordInput, TTL_MIN, checkRecord, isReadonly, recordId } from './dns-rules.js';
 import { MockDnsProvider } from './mock-dns.provider.js';
 import { NoDnsProvider } from './no-dns.provider.js';
+import { PleskDnsProvider } from './plesk-dns.provider.js';
 import { ResellerClubDnsProvider } from './resellerclub-dns.provider.js';
 import { RESELLERCLUB_LIVE, RESELLERCLUB_TEST } from '../providers/resellerclub-registrar.provider.js';
 
@@ -29,6 +30,11 @@ export class DnsGateway {
       this.provider = new CpanelDnsProvider({
         host: config.get('CPANEL_HOST', { infer: true }), port: config.get('CPANEL_PORT', { infer: true }), user: config.get('CPANEL_USER', { infer: true }),
         token: config.get('CPANEL_API_TOKEN', { infer: true }), tls: config.get('CPANEL_TLS', { infer: true }),
+      });
+    } else if (which === 'plesk') {
+      this.provider = new PleskDnsProvider({
+        host: config.get('PLESK_HOST', { infer: true }), port: config.get('PLESK_PORT', { infer: true }),
+        apiKey: config.get('PLESK_API_KEY', { infer: true }), tls: config.get('PLESK_TLS', { infer: true }),
       });
     } else if (which === 'resellerclub') {
       const custom = config.get('RESELLERCLUB_API_BASE', { infer: true });
@@ -95,13 +101,14 @@ export class DnsService {
     const d = await this.domainOf(ctx, id);
     const p = this.gateway.provider;
     // What the DNS service accepts, so the form offers only that.
-    return { domain: d.name, records: await this.zone(d.name), minTtl: Math.max(TTL_MIN, p.minTtl ?? TTL_MIN), types: [...(p.types ?? DNS_TYPES)] };
+    return { domain: d.name, records: await this.zone(d.name), minTtl: Math.max(TTL_MIN, p.minTtl ?? TTL_MIN), fixedTtl: p.fixedTtl ?? null, types: [...(p.types ?? DNS_TYPES)] };
   }
 
   /** The record as the DNS service will store it: a TTL below its minimum is raised; a type it lacks is refused here. */
   private fit(record: DnsRecordInput): DnsRecordInput {
     const p = this.gateway.provider;
     if (p.types && !p.types.includes(record.type)) throw new BadRequestException({ code: 'INVALID_DNS_RECORD', message: `${record.type} records are not available for this domain.` });
+    if (p.fixedTtl) return { ...record, ttl: p.fixedTtl };
     return p.minTtl && record.ttl < p.minTtl ? { ...record, ttl: p.minTtl } : record;
   }
 

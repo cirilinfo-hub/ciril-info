@@ -56,7 +56,7 @@ Built behind a provider interface with a **test-mode mock panel** (the real **cP
 
 **Domain renewal**: customers renew from the Domains page (1 to 5 years at the renewal price, with the new expiry date shown before they pay); staff renew it at the registrar and mark it done, and the new end date is the paid years added to the current one. The lifecycle job reminds customers 30 and 7 days before a domain expires and marks it expired when the date passes (never while a paid renewal is waiting for staff).
 
-**DNS records**: customers manage the records of a registered domain from Domains > DNS (all common types, validated, read-only name servers, live zone as the source of truth). `DNS_PROVIDER=mock` keeps zones in memory; `DNS_PROVIDER=cpanel` edits WHM zones (tested against a pretend WHM only).
+**DNS records**: customers manage the records of a registered domain from Domains > DNS (all common types, validated, read-only name servers, live zone as the source of truth). `DNS_PROVIDER=mock` keeps zones in memory; `DNS_PROVIDER=cpanel` edits WHM zones and `DNS_PROVIDER=plesk` edits Plesk zones (no SRV or CAA, one TTL per zone); both tested against pretend servers only.
 
 **Domain transfer-in**: customers enter a domain and its authorisation code in Domains > Transfer a domain to us, see the transfer price and a checklist, and pay an invoice; staff are told, view the code (each viewing is audited), start the transfer at the registrar, and mark it transferred or failed. The code is stored encrypted, never sent to a browser, and deleted when the transfer ends.
 
