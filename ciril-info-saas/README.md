@@ -94,7 +94,7 @@ The app is live at cirilinfo.com on a Hostinger KVM 2 VPS shared with FASTPANEL 
 | 4 Ordering and billing | ✅ Done: orders, GST invoices, renewals, coupons, refunds, credit notes, manual payments, TDS |
 | 5 Admin portal | ✅ Done: content, products and prices, billing, support, enquiries and quotes |
 | 6 Payments, hosting, domains | ✅ Built. Razorpay live; FASTPANEL connected. ResellerClub, Stripe, cPanel, Plesk, SES and S3 are tested against pretend services only |
-| 7 Customer extras | 🚧 Help centre, announcements, customer reports and referrals done |
+| 7 Customer extras | 🚧 Help centre, announcements, customer reports, referrals and guided server moves done |
 | Overseas sales | ✅ Built for the USA, Canada and Australia; needs prices in each currency, the LUT and Stripe |
 
 Guides: `DEPLOYMENT.md` (server), `PAYMENTS.md`, `DOMAINS.md`, `HOSTING.md`. `HOSTING_ASSESSMENT.md` records why the VPS was chosen.

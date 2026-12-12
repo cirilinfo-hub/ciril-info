@@ -38,16 +38,21 @@ export class AdminHostingService {
   }
 
   async get(id: string) {
-    const a = await this.db.hostingAccount.findUnique({
+    const found = await this.db.hostingAccount.findUnique({
       where: { id },
       select: {
         id: true, primaryDomain: true, status: true, panelUsername: true, provisionedAt: true, suspendedAt: true, suspendReason: true, createdAt: true,
-        tenant: { select: { id: true, name: true } }, plan: { select: { id: true, name: true, panelPackage: true } }, server: { select: { name: true, hostname: true } },
+        tenant: { select: { id: true, name: true } }, plan: { select: { id: true, name: true, panelPackage: true } }, server: { select: { id: true, name: true, hostname: true } },
+        moves: {
+          orderBy: { createdAt: 'desc' }, take: 1,
+          select: { id: true, status: true, errorMessage: true, oldUsername: true, newUsername: true, createdAt: true, finishedAt: true, fromServer: { select: { id: true, name: true } }, toServer: { select: { id: true, name: true, ipAddress: true } } },
+        },
         jobs: { orderBy: { queuedAt: 'desc' }, take: 20, select: { id: true, action: true, status: true, attempts: true, errorMessage: true, queuedAt: true, startedAt: true, finishedAt: true, availableAt: true } },
       },
     });
-    if (!a) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
-    return a;
+    if (!found) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
+    const { moves, ...a } = found;
+    return { ...a, move: moves[0] ?? null };
   }
 
   /** Puts a failed job back in the queue for a fresh run (for example after fixing the panel or the plan's package). */

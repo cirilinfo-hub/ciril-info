@@ -146,6 +146,23 @@ With `HOSTING_PROVIDER=servers`, the servers are listed in **Admin > Hosting ser
 If no active server has room, the set-up goes to staff with a reason ("Add a server or raise a server's account limit").
 Customer DNS editing still uses the single WHM server in `CPANEL_*` (`DNS_PROVIDER=cpanel`), or set `DNS_PROVIDER=none`.
 
+## Moving an account to another server
+
+In **Admin > Hosting**, open an active account, pick a server and press **Start move**. The app creates the account on that
+server with the plan's package; the old one keeps serving the website.
+
+1. Copy the files, databases and mail yourself, from the old username to the new one (both are shown). The app does not
+   copy data.
+2. Point the domain's DNS at the new server's IP (shown) and check the website works there. The app does not change DNS
+   records that already exist.
+3. Press **Switch over**. The app manages the new account from then on, suspends the old one and tells the customer. The
+   customer's control panel login is different on the new server.
+
+**Cancel move** before switching removes the new account, with anything copied into it. If the creation failed, nothing on
+the other server is removed: check it by hand, then press **Try again** or cancel. If the old server cannot be reached at
+the switch, the move still completes and tells you to suspend the old account there yourself. Remove the old account from
+the old server by hand when you no longer need it.
+
 ## Not built yet
 
-Moving an existing account from one server to another. DNS for domains that are registered with us but not hosted on the panel (their DNS lives at the registrar) waits for the registrar adapter.
+DNS for domains that are registered with us but not hosted on the panel (their DNS lives at the registrar) waits for the registrar adapter.

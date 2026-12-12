@@ -120,6 +120,11 @@ describe('Manual hosting (e2e)', () => {
     expect(dash.body.hosting.waiting).toBeGreaterThanOrEqual(1);
   });
 
+  it('moving an account between servers is only offered when hosting runs over the listed servers', async () => {
+    const r = await http().post(api(`admin/hosting/${randomUUID()}/move`)).set(auth(admin)).send({ serverId: randomUUID() }).expect(409);
+    expect(r.body.error.code).toBe('MOVE_NOT_AVAILABLE');
+  });
+
   describe('finishing a task', () => {
     let accountId: string;
     let jobId: string;

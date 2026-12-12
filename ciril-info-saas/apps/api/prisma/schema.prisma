@@ -387,6 +387,7 @@ model Tenant {
   inquiries           ContactInquiry[]
   quotes              Quote[]
   quoteItems          QuoteItem[]
+  hostingMoves HostingMove[]
 
   @@unique([slug])
   @@index([status, createdAt])
@@ -790,7 +791,9 @@ model HostingServer {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  accounts HostingAccount[]
+  accounts  HostingAccount[]
+  movesFrom HostingMove[]    @relation("MovesFrom")
+  movesTo   HostingMove[]    @relation("MovesTo")
 
   @@unique([hostname])
   @@map("hosting_servers")
@@ -818,6 +821,7 @@ model HostingAccount {
   server       HostingServer?    @relation(fields: [serverId], references: [id])
   resources    HostingResource[]
   jobs         ProvisioningJob[]
+  moves        HostingMove[]
 
   @@unique([serverId, panelUsername])
   @@index([tenantId, status])
@@ -843,6 +847,44 @@ model HostingResource {
   @@unique([hostingAccountId, metric])
   @@index([tenantId])
   @@map("hosting_resources")
+}
+
+enum HostingMoveStatus {
+  /// The account on the new server is being made, or the last try failed.
+  CREATING
+  /// It exists there; staff are copying files, databases and mail.
+  COPYING
+  COMPLETED
+  CANCELLED
+}
+
+/// A hosting account being moved to another server. Staff only; at most one unfinished move per account (see migration).
+model HostingMove {
+  id               String            @id @default(uuid()) @db.Uuid
+  tenantId         String            @map("tenant_id") @db.Uuid
+  hostingAccountId String            @map("hosting_account_id") @db.Uuid
+  fromServerId     String            @map("from_server_id") @db.Uuid
+  toServerId       String            @map("to_server_id") @db.Uuid
+  /// The plan the new account was made with.
+  planId           String            @map("plan_id") @db.Uuid
+  status           HostingMoveStatus @default(CREATING)
+  oldUsername      String            @map("old_username") @db.VarChar(32)
+  newUsername      String            @map("new_username") @db.VarChar(32)
+  attempts         Int               @default(0)
+  /// The last problem, or what staff still have to do by hand. Never contains credentials.
+  errorMessage     String?           @map("error_message")
+  createdById      String?           @map("created_by_id") @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  finishedAt       DateTime?         @map("finished_at") @db.Timestamptz(3)
+
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  hostingAccount HostingAccount @relation(fields: [hostingAccountId], references: [id], onDelete: Cascade)
+  fromServer     HostingServer  @relation("MovesFrom", fields: [fromServerId], references: [id], onDelete: Cascade)
+  toServer       HostingServer  @relation("MovesTo", fields: [toServerId], references: [id], onDelete: Cascade)
+
+  @@index([hostingAccountId, createdAt])
+  @@index([toServerId, status])
+  @@map("hosting_moves")
 }
 
 model ProvisioningJob {
