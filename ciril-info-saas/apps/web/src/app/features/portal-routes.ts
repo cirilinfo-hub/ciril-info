@@ -22,6 +22,7 @@ import { AdminSupportApi, SupportApi } from './support/support.models';
 import { NotificationsApi } from './customer/notifications.api';
 import { OrganisationApi } from './customer/organisation.api';
 import { QuotesApi } from './customer/quotes.api';
+import { ReportsApi } from './customer/reports.api';
 
 // Navigation groups follow the portal design reference (Overview, My services, Billing, Help, Account; and for staff
 // Overview, Sales, Catalogue, Operations, Website content, Administration).
@@ -41,6 +42,7 @@ const CUSTOMER_NAV: NavSection[] = [
     items: [
       { path: '/invoices', label: 'Invoices', icon: 'file', permission: 'billing:read' },
       { path: '/quotes', label: 'Quotes', icon: 'tag', permission: 'billing:read' },
+      { path: '/reports', label: 'Reports', icon: 'activity', permission: 'billing:read' },
     ],
   },
   {
@@ -144,7 +146,7 @@ export function customerRoutes(base: string): Routes {
   return [
     {
       path: '',
-      providers: [...portalProviders('customer', base), OrganisationApi, BillingApi, QuotesApi, SupportApi, NotificationsApi, HostingApi, DomainsApi, AnnouncementsApi],
+      providers: [...portalProviders('customer', base), OrganisationApi, BillingApi, QuotesApi, SupportApi, NotificationsApi, HostingApi, DomainsApi, AnnouncementsApi, ReportsApi],
       children: [
         ...authPages('customer'),
         { path: 'register', title: 'Create Account · Ciril Info', canActivate: [redirectIfSignedInKeepPlan], loadComponent: () => import('./auth/register.page').then((m) => m.RegisterPage) },
@@ -167,6 +169,7 @@ export function customerRoutes(base: string): Routes {
             { path: 'services', title: 'Services · Ciril Info', canActivate: [requirePermission('services:read')], loadComponent: () => import('./customer/subscriptions.page').then((m) => m.SubscriptionsPage) },
             { path: 'invoices', title: 'Invoices · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/invoices.page').then((m) => m.InvoicesPage) },
             { path: 'quotes', title: 'Quotes · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/quotes.page').then((m) => m.QuotesPage) },
+            { path: 'reports', title: 'Reports · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/reports.page').then((m) => m.CustomerReportsPage) },
             { path: 'quotes/:id', title: 'Quote · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/quote-detail.page').then((m) => m.QuoteDetailPage) },
             { path: 'credit-notes/:id', title: 'Credit note · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/credit-note.page').then((m) => m.CreditNotePage) },
             { path: 'invoices/:id', title: 'Invoice · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/invoice-detail.page').then((m) => m.InvoiceDetailPage) },
