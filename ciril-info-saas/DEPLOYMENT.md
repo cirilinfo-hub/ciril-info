@@ -1,6 +1,7 @@
 # Deployment: putting CirilInfo on a server
 
-This is the runbook for the production server (a Hostinger KVM 2 VPS, or any Linux server with Docker). It was written from the files in this repository and tested in parts here (the backup scripts, the database seed, the settings check and the compose file). **The whole procedure has not yet been run on a real server, because there is no server yet.** Treat the first deployment as a rehearsal, take notes, and fix this page where reality differs.
+This is the runbook for the production server (a Hostinger KVM 2 VPS, or any Linux server with Docker). cirilinfo.com
+runs this way, sharing its server with FASTPANEL: read "Sharing the server with FASTPANEL" below before you follow steps 4 to 6.
 
 ## What runs
 
@@ -243,7 +244,10 @@ Practise this once on a spare server before you need it.
 - `docker compose --env-file .env ps`: everything should be running. The `worker` matters most: if it stops, no invoices renew, no hosting is created and no domain reminders go out.
 - `docker compose --env-file .env logs --tail 100 -f api worker`
 - `df -h`: the disk filling up is the most common way a small server fails.
-- Use an outside uptime monitor on `https://cirilinfo.com` and `https://api.cirilinfo.com/health/ready`, and set `SENTRY_DSN` to hear about errors.
+- Use an outside uptime monitor on `https://cirilinfo.com` and `https://api.cirilinfo.com/health/ready`.
+- To hear about errors, create a project at sentry.io (or anything that takes a Sentry DSN), put its DSN in `.env` as
+  `SENTRY_DSN=`, and run `up -d` again. The API and worker then report every error they log, with email addresses and
+  tokens removed.
 - Admin **Settings > Launch checklist** is also a quick health read-out.
 
 ## 13. Security checklist
@@ -321,4 +325,6 @@ no key.
 
 ## What is still done by hand
 
-Domain **registration, renewal and transfer** happen at your registrar (staff are notified and mark each done). Names are checked against the public registry, so searches are real, but no registrar is connected yet.
+With `REGISTRAR_PROVIDER=resellerclub` (see `DOMAINS.md`), the worker places registrations, renewals and transfers itself,
+and staff handle only what it cannot. With `rdap`, searches are real but staff do every domain order at the registrar.
+Hosting is automatic with a panel connected (see `HOSTING.md`) and a staff task in manual mode.
