@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { Icon } from '../../../design-system/icon/icon';
 import { PageHero } from '../shared/page-hero';
 import { PublicApi } from '../shared/public-api';
+import { Seo } from '../../../core/seo/seo';
+import { boldRuns, parseTable } from './legal-markup';
 
 export const LEGAL_TITLES: Record<string, string> = {
   'privacy-policy': 'Privacy Policy',
@@ -24,6 +25,11 @@ export const LEGAL_TITLES: Record<string, string> = {
   selector: 'ci-legal',
   imports: [RouterLink, Icon, PageHero],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .table-scroll { overflow-x: auto; margin: var(--space-4) 0; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { border: 1px solid var(--color-border-subtle); padding: var(--space-2) var(--space-3); text-align: left; vertical-align: top; }
+  `,
   template: `
     @if (loaded()) {
       @if (doc(); as d) {
@@ -41,10 +47,21 @@ export const LEGAL_TITLES: Record<string, string> = {
             }
             @for (s of d.sections; track s.heading) {
               <h2>{{ s.heading }}</h2>
-              @for (p of s.body; track $index) { <p>{{ p }}</p> }
+              @for (p of s.body; track $index) {
+                @if (table(p); as t) {
+                  <div class="table-scroll">
+                    <table>
+                      <thead><tr>@for (h of t.head; track $index) { <th scope="col">{{ h }}</th> }</tr></thead>
+                      <tbody>@for (r of t.rows; track $index) { <tr>@for (c of r; track $index) { <td>{{ c }}</td> }</tr> }</tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <p>@for (r of runs(p); track $index) {@if (r.bold) {<strong>{{ r.text }}</strong>} @else {{{ r.text }}}}</p>
+                }
+              }
               @if (s.bullets.length) {
                 <ul>
-                  @for (b of s.bullets; track $index) { <li>{{ b }}</li> }
+                  @for (b of s.bullets; track $index) { <li>@for (r of runs(b); track $index) {@if (r.bold) {<strong>{{ r.text }}</strong>} @else {{{ r.text }}}}</li> }
                 </ul>
               }
             }
@@ -64,7 +81,9 @@ export const LEGAL_TITLES: Record<string, string> = {
 })
 export class Legal {
   private readonly api = inject(PublicApi);
-  private readonly pageTitle = inject(Title);
+  private readonly seo = inject(Seo);
+  protected readonly runs = boldRuns;
+  protected readonly table = parseTable;
   /** From route data. */
   readonly slug = input.required<string>();
 
@@ -74,6 +93,9 @@ export class Legal {
   protected readonly title = computed(() => LEGAL_TITLES[this.slug()] ?? 'Legal');
 
   constructor() {
-    effect(() => this.pageTitle.setTitle(`${this.doc()?.title ?? this.title()} — Ciril Info`));
+    effect(() => {
+      const title = this.doc()?.title ?? this.title();
+      this.seo.page(`${title} — Ciril Info`, `${title} for Ciril Info websites, hosting, domains and digital services.`);
+    });
   }
 }

@@ -1,12 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { Icon } from '../../../design-system/icon/icon';
 import { CtaBand } from '../shared/cta-band';
 import { PageHero } from '../shared/page-hero';
+import { Seo } from '../../../core/seo/seo';
 import { PublicApi } from '../shared/public-api';
 
 /** One help article. The text arrives as blocks and is shown as text, never as HTML. */
@@ -63,7 +63,7 @@ import { PublicApi } from '../shared/public-api';
 })
 export class HelpArticle {
   private readonly api = inject(PublicApi);
-  private readonly pageTitle = inject(Title);
+  private readonly seo = inject(Seo);
   /** Route parameter. */
   readonly slug = input.required<string>();
 
@@ -71,6 +71,6 @@ export class HelpArticle {
   protected readonly article = computed(() => this.result() ?? null);
 
   constructor() {
-    effect(() => this.pageTitle.setTitle(`${this.article()?.title ?? 'Help centre'} — Ciril Info`));
+    effect(() => this.seo.page(`${this.article()?.title ?? 'Help centre'} — Ciril Info`, this.article()?.summary));
   }
 }

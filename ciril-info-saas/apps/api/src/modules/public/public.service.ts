@@ -6,6 +6,7 @@ import { SITE_CLAIMS_KEY, readSiteClaims } from '../settings/site-claims.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
 import type { CreateInquiryDto } from './public.dto.js';
+import { SERVICE_SLUGS, STATIC_PATHS, buildSitemap } from './sitemap.js';
 
 const num = (d: { toString(): string } | null | undefined) => (d == null ? null : Number(d.toString()));
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -14,6 +15,7 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null
 @Injectable()
 export class PublicService {
   private readonly apiUrl: string;
+  private readonly webUrl: string;
 
   constructor(
     private readonly db: PlatformPrisma,
@@ -21,6 +23,7 @@ export class PublicService {
     config: ConfigService<Env, true>,
   ) {
     this.apiUrl = config.get('API_URL', { infer: true }).replace(/\/$/, '');
+    this.webUrl = config.get('PUBLIC_WEB_URL', { infer: true });
   }
 
   /** Uploaded images are stored as "/uploads/images/…"; the website needs a full address. */
@@ -179,6 +182,22 @@ export class PublicService {
       throw new NotFoundException({ code: 'NOT_PUBLISHED', message: 'This page has not been published yet.' });
     }
     return { slug, ...doc };
+  }
+
+  /** Every public page that can be visited right now, for search engines. */
+  async sitemap(): Promise<string> {
+    const [{ data: products }, articles, { legal }] = await Promise.all([
+      this.catalog(),
+      this.db.kbArticle.findMany({ where: { status: 'PUBLISHED' }, select: { slug: true }, orderBy: { slug: 'asc' } }),
+      this.site(),
+    ]);
+    return buildSitemap(this.webUrl, [
+      ...STATIC_PATHS,
+      ...SERVICE_SLUGS.map((s) => `/services/${s}`),
+      ...products.filter((p) => p.category === 'hosting' || p.category === 'email').map((p) => `/hosting/${p.slug}`),
+      ...articles.map((a) => `/help/${a.slug}`),
+      ...legal.map((l) => `/${l.slug}`),
+    ]);
   }
 
   /** Stores an enquiry. Bots that fill the hidden field get a normal-looking response and nothing is saved. */

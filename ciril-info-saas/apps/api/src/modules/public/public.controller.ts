@@ -1,5 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { ApiExcludeEndpoint, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { IsOptional, IsString, Matches } from 'class-validator';
 import type { RequestMeta } from '../auth/auth.types.js';
@@ -31,6 +31,14 @@ export class PublicController {
   @Get('site')
   site() {
     return this.svc.site();
+  }
+
+  /** Served to search engines at /sitemap.xml on the website (nginx passes it here). */
+  @Get('sitemap.xml')
+  @ApiExcludeEndpoint()
+  @Header('Content-Type', 'application/xml; charset=utf-8')
+  sitemap() {
+    return this.svc.sitemap();
   }
 
   @Get('catalog')

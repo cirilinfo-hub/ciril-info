@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { Art } from '../../../design-system/art/art';
 import { Icon } from '../../../design-system/icon/icon';
@@ -13,6 +12,7 @@ import { PublicApi } from '../shared/public-api';
 import { Reveal } from '../shared/reveal';
 import { SectionHead } from '../shared/section-head';
 import { NotFound } from '../not-found/not-found';
+import { Seo } from '../../../core/seo/seo';
 
 /** Catalogue product types sold under each service page. */
 const SERVICE_PRODUCT_TYPES: Record<string, string[]> = {
@@ -165,7 +165,7 @@ const PACKAGE_INTRO: Record<string, { heading: string; highlight: string; lead: 
   `,
 })
 export class ServiceDetail {
-  private readonly title = inject(Title);
+  private readonly seo = inject(Seo);
   private readonly catalog = toSignal(inject(PublicApi).catalog());
   /** Route parameter (component input binding). */
   readonly slug = input.required<string>();
@@ -195,7 +195,7 @@ export class ServiceDetail {
   constructor() {
     effect(() => {
       const s = this.service();
-      this.title.setTitle(s ? `${s.name} — Ciril Info` : 'Page not found — Ciril Info');
+      this.seo.page(s ? `${s.name} — Ciril Info` : 'Page not found — Ciril Info', s?.tagline);
     });
   }
 
