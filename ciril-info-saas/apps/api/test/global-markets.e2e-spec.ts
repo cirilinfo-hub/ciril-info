@@ -117,7 +117,7 @@ describe('Global markets (e2e)', () => {
   it('an order from abroad is an export: in USD, no Indian GST, and the LUT is printed', async () => {
     await db.systemSetting.upsert({
       where: { key: 'company.profile' },
-      update: { value: { ...((profileBackup as object) ?? {}), brandName: 'Ciril Info', lut: { arn: 'AD330000000000X', validFrom: '2026-04-01', validTo: '2027-03-31' } } },
+      update: { value: { ...(profileBackup as object), brandName: 'Ciril Info', lut: { arn: 'AD330000000000X', validFrom: '2026-04-01', validTo: '2027-03-31' } } },
       create: { key: 'company.profile', value: { brandName: 'Ciril Info', lut: { arn: 'AD330000000000X', validFrom: '2026-04-01', validTo: '2027-03-31' } } },
     });
     const us = await signUp('glob-us3', 'US');

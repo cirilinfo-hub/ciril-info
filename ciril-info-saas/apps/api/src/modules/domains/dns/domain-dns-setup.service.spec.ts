@@ -52,6 +52,7 @@ describe('DNS setup for a domain we registered', () => {
 
     const noHosting = setup({ hostingIp: null });
     await noHosting.svc.setUp('asha.in');
+    // oxlint-disable-next-line typescript/unbound-method -- a mock function, not a method that uses `this`
     expect(noHosting.provider.add).not.toHaveBeenCalled();
   });
 

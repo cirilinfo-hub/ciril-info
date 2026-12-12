@@ -13,7 +13,7 @@ export class AdminDashboardService {
   constructor(private readonly db: PlatformPrisma) {}
 
   async summary(user: AuthUser) {
-    const can = (p: Parameters<ReadonlySet<never>['has']>[0] | string) => (user.platformPermissions as ReadonlySet<string>).has(p as string);
+    const can = (p: string) => (user.platformPermissions as ReadonlySet<string>).has(p);
     const now = Date.now();
     const d7 = new Date(now - 7 * DAY);
     const d30 = new Date(now - 30 * DAY);

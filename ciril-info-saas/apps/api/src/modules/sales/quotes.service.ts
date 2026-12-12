@@ -125,7 +125,7 @@ export class QuotesService {
       });
       return { quote: q, invoice, subscriptionId: subscription?.id ?? null };
     });
-    await this.tellStaff(ctx, r.quote, 'accepted', `Invoice ${r.invoice.number} issued for ${r.invoice.total}.`);
+    await this.tellStaff(ctx, r.quote, 'accepted', `Invoice ${r.invoice.number} issued for ${r.invoice.total.toString()}.`);
     return { invoice: r.invoice, subscriptionId: r.subscriptionId };
   }
 

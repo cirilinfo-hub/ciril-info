@@ -3,10 +3,10 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
 import { PlatformPrisma, type Tx, TenantPrisma } from '../../database/prisma-clients.js';
-import type { BillingCycle, InvoiceStatus, Prisma, SubscriptionStatus } from '../../generated/prisma/client.js';
+import type { InvoiceStatus, Prisma, SubscriptionStatus } from '../../generated/prisma/client.js';
 import { orderBy, page, skipTake } from '../../common/http/pagination.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
-import { type PricedLine, addCycle, computeTotals, couponDiscountPaise, toPaise } from './billing.logic.js';
+import { type PricedLine, computeTotals, couponDiscountPaise, toPaise } from './billing.logic.js';
 import { couponDuration, couponProblem, renewalsCovered } from './coupons.js';
 import type { BillingListQuery, PayInvoiceDto, QuoteDto } from './billing.dto.js';
 import { PaymentGateway } from './payment-gateway.js';
@@ -217,7 +217,7 @@ export class BillingService {
         },
       });
       if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found.' });
-      const { autoChargeAttempts, ...rest } = invoice;
+      const { autoChargeAttempts: _attempts, ...rest } = invoice;
       const planned = await this.autopay.plannedCharge(ctx.tenantId, invoice);
       const live = this.cards.available ? await tx.savedCard.findFirst({ where: { status: { in: ['PENDING', 'ACTIVE'] } }, select: { id: true } }) : null;
       return {

@@ -137,7 +137,8 @@ export class AuthService {
       } catch (err) {
         // Retry only on a collision of the random account number / slug.
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-          const target = String((err.meta as { target?: unknown } | undefined)?.target ?? '');
+          // The column name, or a list of them, depending on the database driver.
+          const target = JSON.stringify((err.meta as { target?: unknown } | undefined)?.target ?? '');
           if (target.includes('email')) return; // concurrent registration of the same email
           continue;
         }

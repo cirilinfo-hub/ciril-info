@@ -2,6 +2,9 @@ import { ProvisioningError } from '../../hosting/providers/hosting-provider.js';
 import type { DnsProvider } from './dns-provider.js';
 import { type DnsRecordInput, type DnsType, normaliseHost, normaliseName } from './dns-rules.js';
 
+/** A field of a reply as text, whatever type the service sent. */
+const fieldText = (value: unknown): string => (typeof value === 'string' ? value : value === undefined || value === null ? '' : JSON.stringify(value));
+
 export interface ResellerClubDnsConfig {
   resellerId: string;
   apiKey: string;
@@ -186,9 +189,9 @@ export class ResellerClubDnsProvider implements DnsProvider {
     } catch {
       body = null;
     }
-    const status = body && typeof body === 'object' && !Array.isArray(body) ? String((body as { status?: unknown }).status ?? '').toLowerCase() : '';
+    const status = body && typeof body === 'object' && !Array.isArray(body) ? fieldText((body as { status?: unknown }).status).toLowerCase() : '';
     if (status === 'error') {
-      const msg = String((body as { message?: unknown }).message ?? '');
+      const msg = fieldText((body as { message?: unknown }).message);
       if (NO_ZONE.test(msg) && (path.startsWith('dns/manage/search') || path === 'domains/orderid.json')) throw this.noZone(`ResellerClub has no DNS zone for this domain: ${msg}`);
       throw new ProvisioningError(`ResellerClub DNS refused it: ${msg || 'no reason given'}`, false);
     }

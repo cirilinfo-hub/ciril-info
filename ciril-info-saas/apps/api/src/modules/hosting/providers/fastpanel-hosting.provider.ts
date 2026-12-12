@@ -356,6 +356,6 @@ function quotaKb(mb: number | null | undefined) {
 function describe(errors: unknown): string {
   if (!errors) return '';
   if (typeof errors === 'string') return errors;
-  if (typeof errors === 'object') return Object.entries(errors as Record<string, unknown>).map(([k, v]) => `${k}: ${String(v)}`).join('; ');
-  return String(errors);
+  if (typeof errors === 'object') return Object.entries(errors as Record<string, unknown>).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('; ');
+  return JSON.stringify(errors);
 }

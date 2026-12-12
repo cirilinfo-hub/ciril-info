@@ -86,7 +86,7 @@ describe('Admin billing (e2e)', () => {
 
   it('subscriptions are listed for staff who may read them', async () => {
     const r = await http().get(api('admin/subscriptions?search=Org adminbill')).set(auth(support)).expect(200);
-    expect(r.body.data.map((s: { status: string }) => s.status).sort()).toEqual(['ACTIVE', 'PENDING']);
+    expect(r.body.data.map((s: { status: string }) => s.status).sort((a: string, b: string) => a.localeCompare(b))).toEqual(['ACTIVE', 'PENDING']);
     await http().get(api('admin/subscriptions?status=ACTIVE&search=Org adminbill')).set(auth(finance)).expect(200);
   });
 

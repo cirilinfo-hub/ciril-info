@@ -49,7 +49,7 @@ export const companyProfileSchema = z
         bankName: optText(120),
         accountNumber: z.union([z.literal(''), z.string().trim().regex(/^\d{6,20}$/, 'The account number has 6 to 20 digits.')]).default(''),
         ifsc: z.union([z.literal(''), z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'An IFSC code is 4 letters, a 0, then 6 letters or digits.')]).default(''),
-        upiId: z.union([z.literal(''), z.string().trim().regex(/^[\w.\-]{2,}@[A-Za-z]{2,}$/, 'A UPI ID looks like name@bank.')]).default(''),
+        upiId: z.union([z.literal(''), z.string().trim().regex(/^[\w.-]{2,}@[A-Za-z]{2,}$/, 'A UPI ID looks like name@bank.')]).default(''),
       })
       .strict()
       .default({ accountName: '', bankName: '', accountNumber: '', ifsc: '', upiId: '' }),
@@ -146,7 +146,7 @@ export class AdminContentService {
   async createTestimonial(user: AuthUser, dto: TestimonialDto, meta: RequestMeta) {
     this.assertCanPublishTestimonial({ isPublished: !!dto.isPublished, consentConfirmed: !!dto.consentConfirmed });
     const row = await this.db.testimonial.create({
-      data: { ...dto, publishedAt: dto.isPublished ? new Date() : null },
+      data: Object.assign({}, dto, { publishedAt: dto.isPublished ? new Date() : null }),
     });
     await this.log(user, meta, 'content.testimonial.create', 'testimonial', row.id, { published: row.isPublished });
     return row;
@@ -159,7 +159,7 @@ export class AdminContentService {
     this.assertCanPublishTestimonial(next);
     const row = await this.db.testimonial.update({
       where: { id },
-      data: { ...dto, publishedAt: next.isPublished ? (cur.publishedAt ?? new Date()) : null },
+      data: Object.assign({}, dto, { publishedAt: next.isPublished ? (cur.publishedAt ?? new Date()) : null }),
     });
     await this.log(user, meta, 'content.testimonial.update', 'testimonial', id, { fields: Object.keys(dto), published: row.isPublished });
     return row;

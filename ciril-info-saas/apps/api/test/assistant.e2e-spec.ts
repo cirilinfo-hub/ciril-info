@@ -109,7 +109,7 @@ describe('AI assistant (e2e)', () => {
     expect(paths.filter((p) => p.startsWith('/api/v1/auth/'))).toEqual(['/api/v1/auth/me']);
     expect(doc.paths['/api/v1/orders']?.post).toBeUndefined();
     expect(doc.paths['/api/v1/domains/{id}/transfer-out/code']).toBeUndefined();
-    expect(Object.keys(doc.components.schemas).filter((n) => /^Admin/.test(n))).toEqual([]);
+    expect(Object.keys(doc.components.schemas).filter((n) => n.startsWith('Admin'))).toEqual([]);
   });
 
   it('ends with the customer’s session', async () => {

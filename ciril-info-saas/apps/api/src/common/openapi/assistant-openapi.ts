@@ -55,7 +55,11 @@ export function assistantDocument(full: OpenAPIObject, serverUrl: string): OpenA
   while (queue.length) {
     const found = new Set<string>();
     refsIn(all[queue.pop()!], found);
-    for (const n of found) if (!needed.has(n)) (needed.add(n), queue.push(n));
+    for (const n of found) {
+      if (needed.has(n)) continue;
+      needed.add(n);
+      queue.push(n);
+    }
   }
   const schemas = Object.fromEntries([...needed].filter((n) => n in all).sort().map((n) => [n, all[n]!]));
 

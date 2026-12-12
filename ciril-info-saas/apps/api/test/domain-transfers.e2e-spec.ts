@@ -119,7 +119,7 @@ describe('Domain transfers (e2e)', () => {
       expect((await order(bob, name('first')).expect(409)).body.error.code).toBe('DOMAIN_UNAVAILABLE');
       expect((await order(alice, `free2${tag}.${tld}`).expect(409)).body.error.code).toBe('NOT_REGISTERED');
       const results = await Promise.all([order(alice, name('race')), order(bob, name('race'))]);
-      expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(results.map((r) => r.status).sort((a: number, b: number) => a - b)).toEqual([201, 409]);
     });
 
     it('cancelling an unpaid transfer voids the invoice, deletes the code, and releases the name', async () => {
@@ -201,7 +201,7 @@ describe('Domain transfers (e2e)', () => {
       const r = await order(alice, name('both')).expect(201);
       await pay(alice, r.body.invoice.id).expect(200);
       const res = await Promise.all([adminPost(r.body.domain.id, 'complete'), adminPost(r.body.domain.id, 'complete')]);
-      expect(res.map((x) => x.status).sort()).toEqual([200, 409]);
+      expect(res.map((x) => x.status).sort((a: number, b: number) => a - b)).toEqual([200, 409]);
       expect((await row(name('both'))).status).toBe('ACTIVE');
     });
 

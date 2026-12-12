@@ -111,7 +111,7 @@ describe('Refunds (e2e)', () => {
     const { invoiceId, total } = await paidOrder(alice);
     const url = api(`admin/invoices/${invoiceId}/refunds`);
     const results = await Promise.all([0, 1].map(() => http().post(url).set(auth(finance)).send({ amount: total, reason: 'Race' })));
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.map((r) => r.status).sort((a: number, b: number) => a - b)).toEqual([200, 409]);
     const sum = (await db.refund.findMany({ where: { invoiceId, status: 'SUCCEEDED' } })).reduce((t, r) => t + Number(r.amount.toString()), 0);
     expect(sum).toBeCloseTo(total, 2);
   });

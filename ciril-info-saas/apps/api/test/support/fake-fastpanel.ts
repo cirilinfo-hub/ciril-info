@@ -320,13 +320,13 @@ export class FakeFastpanel {
     if (path === '/api/files/batch' && method === 'POST') {
       const list = (body as { files: { path: string }[] }).files;
       if (list.some((f) => !inside(f.path) || f.path === home)) return outside();
-      for (const f of list) for (const k of [...this.files.keys()]) if (k === f.path || k.startsWith(`${f.path}/`)) this.files.delete(k);
+      for (const f of list) for (const k of this.files.keys()) if (k === f.path || k.startsWith(`${f.path}/`)) this.files.delete(k);
       return send(200, {});
     }
     if (path === '/api/files/move' && method === 'POST') {
       const mv = (body as { move: { source: string; target: string } }).move;
       if (!inside(mv.source) || !inside(mv.target)) return outside();
-      for (const [k, v] of [...this.files.entries()]) {
+      for (const [k, v] of this.files) {
         if (k === mv.source || k.startsWith(`${mv.source}/`)) {
           this.files.delete(k);
           this.files.set(mv.target + k.slice(mv.source.length), v);

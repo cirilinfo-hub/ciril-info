@@ -139,7 +139,7 @@ describe('Manual payments (e2e)', () => {
   it('two staff recording at once pay the invoice once', async () => {
     const i = await invoice();
     const res = await Promise.all([record(i.id, bank({ reference: `UTR-F1-${tag}` })), record(i.id, bank({ reference: `UTR-F2-${tag}` }), superAdmin)]);
-    expect(res.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(res.map((r) => r.status).sort((a: number, b: number) => a - b)).toEqual([200, 409]);
     const after = await inv(i.id);
     expect(after.payments.filter((p) => p.status === 'SUCCEEDED')).toHaveLength(1);
     expect(await db.outboxEvent.count({ where: { type: 'subscription.activated', aggregateId: (await db.invoice.findUniqueOrThrow({ where: { id: i.id } })).subscriptionId! } })).toBe(1);
@@ -278,7 +278,7 @@ describe('Manual payments (e2e)', () => {
       await record(i.id, bank({ reference: `UTR-P4-${tag}`, amount: 100 })).expect(200);
       const r = await record(i.id, bank({ reference: `UTR-P5-${tag}` })).expect(200);
       expect(r.body.status).toBe('PAID');
-      const amounts = (await inv(i.id)).payments.map((p) => Number(p.amount)).sort((a, b) => a - b);
+      const amounts = (await inv(i.id)).payments.map((p) => Number(p.amount)).sort((a: number, b: number) => a - b);
       expect(amounts).toEqual([100, Number(i.total) - 100]);
     });
 
