@@ -4,6 +4,7 @@ import { DnsGateway } from '../modules/domains/dns/dns.service.js';
 import { DomainDnsSetupService } from '../modules/domains/dns/domain-dns-setup.service.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
+import { errorTrackingHooks, initErrorTracking } from '../common/observability/error-tracking.js';
 import { type Env, validateEnv } from '../config/env.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { AuditService } from '../modules/audit/audit.service.js';
@@ -43,8 +44,9 @@ import { EVENTS_QUEUE, OutboxRelayService } from './outbox-relay.service.js';
     ConfigModule.forRoot({ isGlobal: true, cache: true, envFilePath: ['.env', '../../.env'], validate: validateEnv }),
     LoggerModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => ({
+      useFactory: (config: ConfigService<Env, true>) => (initErrorTracking(config.get('SENTRY_DSN', { infer: true }), 'worker', config.get('NODE_ENV', { infer: true })), {
         pinoHttp: {
+          hooks: errorTrackingHooks,
           level: config.get('LOG_LEVEL', { infer: true }),
           customProps: () => ({ service: 'worker' }),
           transport:
