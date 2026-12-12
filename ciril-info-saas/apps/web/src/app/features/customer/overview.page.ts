@@ -7,6 +7,7 @@ import { Icon } from '../../design-system/icon/icon';
 import type { IconName } from '../../design-system/icon/icon-paths';
 import { PageHead } from '../../shared/components/page-head';
 import { SupportApi, type TicketRow } from '../support/support.models';
+import { AnnouncementsApi, type CustomerAnnouncement } from './announcements.api';
 import { BillingApi, type InvoiceRow, type SubscriptionRow, money } from './billing.api';
 import { type CustomerDomain, DomainsApi } from './domains.api';
 import { type ActivityItem, OrganisationApi, activityLabel } from './organisation.api';
@@ -135,6 +136,17 @@ const due = (i: InvoiceRow) => Number(i.total) - Number(i.amountPaid);
       }
 
       <div class="ov-side">
+        @if (news().length) {
+          <section class="hx-panel" aria-labelledby="news-h">
+            <div class="ci-panel-head"><h2 id="news-h">Announcements</h2><a [routerLink]="auth.link('/announcements')">All announcements</a></div>
+            <ul class="ci-rows">
+              @for (n of news(); track n.id) {
+                <li><a [routerLink]="auth.link('/announcements')"><span>{{ n.title }}</span><small>{{ n.publishedAt | date: 'd MMM y' }}</small></a></li>
+              }
+            </ul>
+          </section>
+        }
+
         @if (canBilling) {
           <section class="hx-panel" aria-labelledby="inv-h">
             <div class="ci-panel-head"><h2 id="inv-h">Unpaid invoices</h2><a [routerLink]="auth.link('/invoices')">All invoices</a></div>
@@ -194,6 +206,8 @@ export class CustomerOverviewPage implements OnInit {
   private readonly billing = inject(BillingApi);
   private readonly domainsApi = inject(DomainsApi);
   private readonly support = inject(SupportApi);
+  private readonly announcements = inject(AnnouncementsApi);
+  protected readonly news = signal<CustomerAnnouncement[]>([]);
 
   protected readonly canServices = this.auth.can('services:read');
   protected readonly canBilling = this.auth.can('billing:read');
@@ -292,6 +306,7 @@ export class CustomerOverviewPage implements OnInit {
   async ngOnInit() {
     const jobs: Promise<unknown>[] = [
       this.org.activity().then((r) => this.activity.set(r.data.slice(0, 6)), () => this.activity.set([])),
+      this.announcements.list(1, 3).then((r) => this.news.set(r.data), () => undefined),
     ];
     if (this.canServices) {
       jobs.push(this.billing.subscriptions().then((r) => this.subs.set(r.data), () => this.subs.set([])));

@@ -1548,6 +1548,24 @@ model TicketAttachment {
 
 // ───────────────────────────── System ─────────────────────────────
 
+/// A service notice from staff to every customer (maintenance, price or policy changes).
+model Announcement {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String        @db.VarChar(200)
+  body        String
+  status      PublishStatus @default(DRAFT)
+  publishedAt DateTime?     @map("published_at") @db.Timestamptz(3)
+  /// Last day (India) it is shown to customers. Null: until archived.
+  expiresOn   DateTime?     @map("expires_on") @db.Date
+  /// Set when the bell notices or emails go out, so they are never sent twice.
+  notifiedAt  DateTime?     @map("notified_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, publishedAt])
+  @@map("announcements")
+}
+
 model Notification {
   id        String    @id @default(uuid()) @db.Uuid
   userId    String    @map("user_id") @db.Uuid

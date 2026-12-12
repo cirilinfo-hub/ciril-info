@@ -19,6 +19,7 @@ import { ReadinessModule } from './modules/readiness/readiness.service.js';
 import { HostingModule } from './modules/hosting/hosting.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { KbModule } from './modules/kb/kb.module.js';
+import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
 import { MailModule } from './modules/mail/mail.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PublicModule } from './modules/public/public.module.js';
@@ -89,6 +90,7 @@ import { UsersModule } from './modules/users/users.module.js';
     SalesModule,
     AdminContentModule,
     KbModule,
+    AnnouncementsModule,
     UploadsModule,
     TenantsModule,
     BillingModule,

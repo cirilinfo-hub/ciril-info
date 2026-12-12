@@ -1,3 +1,4 @@
+import { parseKbBody } from '../kb/kb-body.js';
 import type { EmailMessage } from './mail.types.js';
 
 export interface RenderedEmail {
@@ -34,6 +35,11 @@ function text(title: string, paragraphs: string[], button?: { label: string; url
 function build(subject: string, title: string, paragraphs: string[], button?: { label: string; url: string }, footnote?: string): RenderedEmail {
   return { subject, html: layout(title, paragraphs, button, footnote), text: text(title, paragraphs, button, footnote) };
 }
+
+/** Plain text written by staff, as one email paragraph per paragraph, bullet or step. */
+const textToLines = (body: string): string[] =>
+  parseKbBody(body).flatMap((b) =>
+    b.type === 'bullets' ? b.items.map((i) => `• ${i}`) : b.type === 'steps' ? b.items.map((i, n) => `${n + 1}. ${i}`) : [b.text]);
 
 const IGNORE = 'If you did not request this, you can ignore this email.';
 const PERIOD = { MONTHLY: 'every month', QUARTERLY: 'every quarter', YEARLY: 'every year', BIENNIAL: 'every 2 years', TRIENNIAL: 'every 3 years' } as const;
@@ -80,6 +86,8 @@ export function renderEmail(m: EmailMessage): RenderedEmail {
       return build(`Payment received for ${m.data.number}`, 'Your renewal is paid', [`We charged ${m.data.total} to your ${m.data.card} for invoice ${m.data.number}. Thank you.`], { label: 'View Invoice', url: m.data.link });
     case 'autopay-failed':
       return build(`We could not charge your card for ${m.data.number}`, 'Automatic payment did not go through', [`We tried to charge ${m.data.total} to your ${m.data.card} for invoice ${m.data.number}, but it did not go through: ${m.data.reason}`, m.data.retry ? 'We will try again tomorrow. To avoid any interruption, you can pay it now instead.' : 'Please pay the invoice yourself so your service continues without interruption.'], { label: 'Pay Invoice', url: m.data.link });
+    case 'announcement':
+      return build(m.data.title, m.data.title, textToLines(m.data.body), { label: 'Open Client Area', url: m.data.link }, 'You received this service notice because you manage a Ciril Info account.');
     case 'quote-sent': {
       const tax = m.data.taxIncluded ? ' including GST' : '';
       const every = m.data.recurring ? `, then ${m.data.recurring.total}${tax} ${PERIOD[m.data.recurring.cycle]}` : '';
