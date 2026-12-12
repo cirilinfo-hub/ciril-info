@@ -127,7 +127,7 @@ const FILTERS: { key: InvoiceStatus | ''; label: string }[] = [
             <thead><tr><th scope="col">When</th><th scope="col">Provider</th><th scope="col">Status</th><th scope="col" class="amt">Amount</th></tr></thead>
             <tbody>
               @for (p of d.payments; track p.id) {
-                <tr><td>{{ p.createdAt | date: 'd MMM y, h:mm a' }}</td><td>{{ p.provider === 'MOCK' ? 'Test mode' : p.provider === 'MANUAL' ? 'Recorded by hand' + (p.method ? ' (' + methodLabel(p.method) + ')' : '') : p.provider }}@if (p.providerPaymentId && p.provider === 'MANUAL') { <small>{{ p.providerPaymentId.split(':')[1] }}</small> }</td><td>{{ p.status }}@if (p.failureReason) { ({{ p.failureReason }}) }</td><td class="amt">{{ fmt(p.amount, d.currency) }}</td></tr>
+                <tr><td>{{ p.createdAt | date: 'd MMM y, h:mm a' }}</td><td>{{ p.provider === 'CREDIT' ? 'Account credit' : p.provider === 'MOCK' ? 'Test mode' : p.provider === 'MANUAL' ? 'Recorded by hand' + (p.method ? ' (' + methodLabel(p.method) + ')' : '') : p.provider }}@if (p.providerPaymentId && p.provider === 'MANUAL') { <small>{{ p.providerPaymentId.split(':')[1] }}</small> }</td><td>{{ p.status }}@if (p.failureReason) { ({{ p.failureReason }}) }</td><td class="amt">{{ fmt(p.amount, d.currency) }}</td></tr>
               }
             </tbody>
           </table>

@@ -9,6 +9,7 @@ import { type Env, validateEnv } from '../config/env.js';
 import { DatabaseModule } from '../database/database.module.js';
 import { AuditService } from '../modules/audit/audit.service.js';
 import { BillingLifecycleService } from '../modules/billing/billing-lifecycle.service.js';
+import { ReferralRewardsService } from '../modules/referrals/referral-rewards.service.js';
 import { PaymentGateway } from '../modules/billing/payment-gateway.js';
 import { PaymentSettlementService } from '../modules/billing/payment-settlement.service.js';
 import { AutoPayService } from '../modules/billing/autopay.service.js';
@@ -70,7 +71,7 @@ import { EVENTS_QUEUE, OutboxRelayService } from './outbox-relay.service.js';
     BullModule.registerQueue({ name: EVENTS_QUEUE }),
     DatabaseModule,
   ],
-  providers: [OutboxRelayService, EventsProcessor, AuditService, MailService, StaffNotifier, PaymentGateway, SavedCardsService, PaymentSettlementService, AutoPayService, BillingLifecycleService, BillingLifecycleRunner, HostingGateway, HostingJobsService, HostingEventsHandler, HostingProvisionerRunner, DomainEventsHandler, ServiceOrdersHandler,
+  providers: [OutboxRelayService, EventsProcessor, AuditService, MailService, StaffNotifier, PaymentGateway, SavedCardsService, PaymentSettlementService, AutoPayService, BillingLifecycleService, BillingLifecycleRunner, ReferralRewardsService, HostingGateway, HostingJobsService, HostingEventsHandler, HostingProvisionerRunner, DomainEventsHandler, ServiceOrdersHandler,
     RegistrarGateway, DnsGateway, DomainDnsSetupService, AdminRegistrationsService, RegistrarAutomationService, TldCostSyncService, TldCostSyncRunner, AdminQuotesService, FollowUpRemindersService,
     { provide: DOMAIN_SECRET_BOX, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => new SecretBox(config.get('DATA_ENCRYPTION_KEY', { infer: true })) },
   ],

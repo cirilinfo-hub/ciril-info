@@ -71,7 +71,7 @@ export class AuthService {
    * email instead — so the endpoint cannot be used to discover accounts.
    */
   async register(
-    input: { firstName: string; lastName: string; email: string; password: string; organisationName: string; phone?: string; country?: CountryCode },
+    input: { firstName: string; lastName: string; email: string; password: string; organisationName: string; phone?: string; country?: CountryCode; referralCode?: string },
     meta: RequestMeta,
   ): Promise<void> {
     const email = input.email.trim().toLowerCase();
@@ -124,6 +124,10 @@ export class AuthService {
               },
             },
           });
+          const referrer = input.referralCode
+            ? await tx.tenant.findFirst({ where: { referralCode: input.referralCode.trim().toUpperCase(), status: 'ACTIVE' }, select: { id: true } })
+            : null;
+          if (referrer) await tx.referral.create({ data: { referrerTenantId: referrer.id, referredTenantId: tenant.id } });
           await tx.userToken.create({
             data: { userId: user.id, purpose: 'EMAIL_VERIFY', tokenHash: sha256Hex(verifyToken), expiresAt: hoursFromNow(VERIFY_TTL_H) },
           });

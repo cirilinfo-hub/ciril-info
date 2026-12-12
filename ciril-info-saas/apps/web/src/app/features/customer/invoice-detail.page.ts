@@ -114,6 +114,9 @@ import { countryOf } from '../../core/markets/markets';
             <div class="cf-alert cf-alert-info no-print" style="margin-top:var(--space-4)" data-testid="auto-pay"><ci-icon name="card" /><span>This invoice will be charged to your {{ ap.card }} on {{ ap.on | date: 'd MMM y' }}. You do not need to do anything, or you can pay it now.</span></div>
           }
           @if (auth.can('billing:pay')) {
+            @if (i.credit) {
+              <div class="cf-alert cf-alert-info no-print" style="margin-top:var(--space-4)" data-testid="account-credit"><ci-icon name="info" /><span>You have {{ fmt(i.credit, i.currency) }} account credit. It comes off first, and you are charged only what is left.</span></div>
+            }
             <div class="pay no-print">
               <button type="button" class="cf-btn cf-btn-primary" [disabled]="busy()" (click)="pay()">{{ busy() ? 'Processing…' : (i.testMode ? 'Pay ' + fmt(due(i), i.currency) + ' (test)' : 'Pay ' + fmt(due(i), i.currency)) }}</button>
               @if (i.stripe) {
@@ -168,7 +171,7 @@ import { countryOf } from '../../core/markets/markets';
           <h2 id="pay-h" class="ts-heading-5">Payments</h2>
           <ul class="pays">
             @for (p of i.payments; track p.id) {
-              <li>{{ p.createdAt | date: 'd MMM y, h:mm a' }} · {{ fmt(p.amount, i.currency) }} · {{ p.status === 'SUCCEEDED' ? 'Succeeded' : p.status === 'FAILED' ? 'Failed' : p.status }}@if (p.failureReason) { ({{ p.failureReason }}) }</li>
+              <li>{{ p.createdAt | date: 'd MMM y, h:mm a' }} · {{ fmt(p.amount, i.currency) }}@if (p.provider === 'CREDIT') { account credit } · {{ p.status === 'SUCCEEDED' ? 'Succeeded' : p.status === 'FAILED' ? 'Failed' : p.status }}@if (p.failureReason) { ({{ p.failureReason }}) }</li>
             }
           </ul>
         </section>

@@ -222,6 +222,8 @@ enum PaymentProvider {
   STRIPE
   MANUAL
   MOCK
+  /// Account credit (from referrals) taken off an invoice. No money moves.
+  CREDIT
 }
 
 enum DisputeStatus {
@@ -346,6 +348,11 @@ model Tenant {
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   suspendedAt DateTime?    @map("suspended_at") @db.Timestamptz(3)
+  /// The code in this organisation's referral link, made the first time it is asked for.
+  referralCode String?     @unique @map("referral_code") @db.VarChar(16)
+
+  referralsMade Referral[] @relation("ReferralsMade")
+  referredBy    Referral?  @relation("ReferredBy")
 
   memberships         TenantMembership[]
   invitations         Invitation[]
@@ -1564,6 +1571,36 @@ model Announcement {
 
   @@index([status, publishedAt])
   @@map("announcements")
+}
+
+enum ReferralStatus {
+  /// Signed up through a link; waiting for a first paid invoice to be 30 days old.
+  PENDING
+  EARNED
+  CANCELLED
+}
+
+/// An organisation that signed up through another's link, and the credit that earns the referrer.
+model Referral {
+  id               String         @id @default(uuid()) @db.Uuid
+  referrerTenantId String         @map("referrer_tenant_id") @db.Uuid
+  referredTenantId String         @unique @map("referred_tenant_id") @db.Uuid
+  status           ReferralStatus @default(PENDING)
+  /// The referred organisation's first paid invoice.
+  invoiceId        String?        @map("invoice_id") @db.Uuid
+  creditAmount     Decimal?       @map("credit_amount") @db.Decimal(14, 2)
+  currency         String?        @db.Char(3)
+  earnedAt         DateTime?      @map("earned_at") @db.Timestamptz(3)
+  cancelledAt      DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason     String?        @map("cancel_reason") @db.VarChar(255)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  referrer Tenant @relation("ReferralsMade", fields: [referrerTenantId], references: [id], onDelete: Cascade)
+  referred Tenant @relation("ReferredBy", fields: [referredTenantId], references: [id], onDelete: Cascade)
+
+  @@index([referrerTenantId, status])
+  @@index([status])
+  @@map("referrals")
 }
 
 model Notification {

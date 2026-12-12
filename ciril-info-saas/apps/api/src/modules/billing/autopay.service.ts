@@ -9,6 +9,7 @@ import { PaymentGateway } from './payment-gateway.js';
 import { PaymentSettlementService } from './payment-settlement.service.js';
 import { AUTO_CHARGE_ATTEMPTS, autoChargeDate, cardLabel, nextAttemptDue } from './saved-cards.logic.js';
 import { SavedCardsService } from './saved-cards.service.js';
+import { applyCredit } from './credit.js';
 
 const DAY = 86_400_000;
 const UNPAID: InvoiceStatus[] = ['ISSUED', 'OVERDUE', 'PARTIALLY_PAID'];
@@ -100,7 +101,10 @@ export class AutoPayService {
       // A payment already on its way (an earlier charge, or the customer paying right now) is left to finish.
       const inFlight = await tx.payment.count({ where: { invoiceId, OR: [{ status: 'PENDING' }, { status: 'CREATED', createdAt: { gt: new Date(now.getTime() - 30 * 60_000) } }] } });
       if (inFlight) return null;
-      const outstanding = toPaise(inv.total.toString()) - toPaise(inv.amountPaid.toString());
+      // Account credit comes off first; the card is charged only what is left.
+      const credit = await applyCredit(tx, { tenantId: inv.tenantId, invoiceId, actorUserId: null });
+      if (credit.settled) return null;
+      const outstanding = toPaise(inv.total.toString()) - toPaise(inv.amountPaid.toString()) - credit.paise;
       if (outstanding <= 0) return null;
       const account = await tx.customerAccount.findUnique({ where: { tenantId: inv.tenantId }, select: { billingEmail: true } });
       if (outstanding > toPaise(card.maxAmount.toString())) {

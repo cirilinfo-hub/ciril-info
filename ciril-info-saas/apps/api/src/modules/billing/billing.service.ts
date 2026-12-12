@@ -6,13 +6,14 @@ import { PlatformPrisma, type Tx, TenantPrisma } from '../../database/prisma-cli
 import type { InvoiceStatus, Prisma, SubscriptionStatus } from '../../generated/prisma/client.js';
 import { orderBy, page, skipTake } from '../../common/http/pagination.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
-import { type PricedLine, computeTotals, couponDiscountPaise, toPaise } from './billing.logic.js';
+import { fromPaise, type PricedLine, computeTotals, couponDiscountPaise, toPaise } from './billing.logic.js';
 import { couponDuration, couponProblem, renewalsCovered } from './coupons.js';
 import type { BillingListQuery, PayInvoiceDto, QuoteDto } from './billing.dto.js';
 import { PaymentGateway } from './payment-gateway.js';
 import { PaymentSettlementService } from './payment-settlement.service.js';
 import { AutoPayService } from './autopay.service.js';
 import { SavedCardsService } from './saved-cards.service.js';
+import { applyCredit, creditBalances } from './credit.js';
 import { settleInvoicePayment } from './settlement.js';
 import { nextInvoiceNumber } from './numbering.js';
 import { buyerSnapshot, readSeller } from './seller.js';
@@ -220,8 +221,11 @@ export class BillingService {
       const { autoChargeAttempts: _attempts, ...rest } = invoice;
       const planned = await this.autopay.plannedCharge(ctx.tenantId, invoice);
       const live = this.cards.available ? await tx.savedCard.findFirst({ where: { status: { in: ['PENDING', 'ACTIVE'] } }, select: { id: true } }) : null;
+      const balance = UNPAID.includes(invoice.status) ? (await creditBalances(tx, ctx.tenantId)).find((b) => b.currency === invoice.currency)?.available : 0;
       return {
         ...rest, testMode: this.gateway.isMock,
+        /** Account credit that will come off this invoice when it is paid. */
+        credit: balance ? fromPaise(balance) : null,
         /** Stripe is connected too: the customer may pay with an international card. */
         stripe: Boolean(this.gateway.stripe),
         /** Whether a card can be saved when paying, whether one is already saved, and when this invoice will be charged to it. */
@@ -255,7 +259,7 @@ export class BillingService {
     const customerId = saveCard ? await this.cards.customerId(ctx.tenantId) : null;
     const r = await this.charge(ctx, id, dto, meta, customerId, useStripe);
     // Test mode settles at once: keep the card now. A real provider's checkout keeps it when its payment is settled.
-    if (saveCard && r.status === 'SUCCEEDED' && this.gateway.mode === 'instant') await this.cards.adopt(r.paymentId, ctx.userId);
+    if (saveCard && r.status === 'SUCCEEDED' && !('fromCredit' in r) && this.gateway.mode === 'instant') await this.cards.adopt(r.paymentId, ctx.userId);
     return r;
   }
 
@@ -277,7 +281,12 @@ export class BillingService {
       }
 
       if (customerId && invoice.currency !== 'INR') throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: `Cards can be saved for automatic payments in INR only. Pay this ${invoice.currency} invoice without saving the card.` });
-      const outstanding = toPaise(invoice.total.toString()) - toPaise(invoice.amountPaid.toString());
+      // Account credit comes off first; only what is left is charged.
+      const credit = await applyCredit(tx, { tenantId: ctx.tenantId, invoiceId: id, actorUserId: ctx.userId, idempotencyKey: key });
+      if (credit.settled) {
+        return { paymentId: credit.paymentId, status: 'SUCCEEDED' as const, failureReason: null, fromCredit: true, invoice: await tx.invoice.findUniqueOrThrow({ where: { id }, select: invoiceSelect }) };
+      }
+      const outstanding = toPaise(invoice.total.toString()) - toPaise(invoice.amountPaid.toString()) - credit.paise;
       if (useStripe) return this.startStripeCheckout(tx, ctx, invoice, outstanding);
       if (this.gateway.mode === 'hosted') return this.startCheckout(tx, ctx, invoice, outstanding, customerId);
       const result = await this.gateway.charge({ amountPaise: outstanding, currency: invoice.currency, invoiceNumber: invoice.number, idempotencyKey: key, simulate: dto.simulate });

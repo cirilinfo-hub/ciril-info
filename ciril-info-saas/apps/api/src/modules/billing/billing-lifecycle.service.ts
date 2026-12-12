@@ -256,7 +256,7 @@ export class BillingLifecycleService {
           const sub = await tx.subscription.findUnique({ where: { id }, select: { id: true, tenantId: true, status: true, createdAt: true } });
           if (!sub || sub.status !== 'PENDING' || sub.createdAt >= cutoff) return false;
           // Never cancel an order that has money on it.
-          if (await tx.payment.count({ where: { invoice: { subscriptionId: id }, status: 'SUCCEEDED' } })) return false;
+          if (await tx.payment.count({ where: { invoice: { subscriptionId: id }, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) return false;
           await tx.subscription.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: now, autoRenew: false } });
           await tx.invoice.updateMany({ where: { subscriptionId: id, status: { in: UNPAID } }, data: { status: 'VOID', voidedAt: now } });
           await tx.subscriptionHistory.create({
@@ -300,7 +300,7 @@ export class BillingLifecycleService {
           const inv = await tx.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
           if (!d || (d.status !== 'PENDING_REGISTRATION' && d.status !== 'PENDING_TRANSFER') || d.createdAt >= cutoff || !inv || !UNPAID.includes(inv.status)) return false;
           // Never withdraw an order that has money on it.
-          if (await tx.payment.count({ where: { invoiceId, status: 'SUCCEEDED' } })) return false;
+          if (await tx.payment.count({ where: { invoiceId, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) return false;
           await tx.invoice.update({ where: { id: invoiceId }, data: { status: 'VOID', voidedAt: now } });
           if (transfer) await tx.domainTransfer.update({ where: { id: transfer.id }, data: { status: 'CANCELLED', authCodeEnc: null } });
           await tx.domain.update({ where: { id: c.id }, data: { status: 'CANCELLED' } });

@@ -14,6 +14,8 @@ import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
 
 /** localStorage key for a plan picked on the website before the account existed. */
 export const PENDING_PLAN_KEY = 'ci.pending-plan';
+/** A referral link's code, remembered in this browser until the person creates their account. */
+const REFERRAL_KEY = 'ci.referral';
 /** A domain name as the website's domain search offers it (e.g. example.co.in). */
 export const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{2,63}){1,2}$/;
 
@@ -98,6 +100,18 @@ export class RegisterPage {
     return { returnUrl: `${this.auth.link('/order')}?plan=${encodeURIComponent(plan)}${cycle && /^[a-z_]+$/.test(cycle) ? `&cycle=${cycle}` : ''}` };
   };
   protected readonly site = RUNTIME_CONFIG.publicUrl;
+  private readonly referralCode = this.rememberReferral();
+
+  private rememberReferral(): string | undefined {
+    const code = this.route.snapshot.queryParamMap.get('ref');
+    const valid = code && /^[A-Za-z0-9]{6,16}$/.test(code) ? code : null;
+    try {
+      if (valid) localStorage.setItem(REFERRAL_KEY, valid);
+      return valid ?? localStorage.getItem(REFERRAL_KEY) ?? undefined;
+    } catch {
+      return valid ?? undefined;
+    }
+  }
   protected readonly form = inject(NonNullableFormBuilder).group({
     firstName: ['', [Validators.required, Validators.maxLength(80)]],
     lastName: ['', [Validators.required, Validators.maxLength(80)]],
@@ -137,7 +151,8 @@ export class RegisterPage {
     this.error.set(null);
     const v = this.form.getRawValue();
     try {
-      await firstValueFrom(this.http.post(`${this.auth.api}/auth/register`, { ...v, phone: v.phone || undefined }));
+      await firstValueFrom(this.http.post(`${this.auth.api}/auth/register`, { ...v, phone: v.phone || undefined, referralCode: this.referralCode }));
+      try { localStorage.removeItem(REFERRAL_KEY); } catch { /* storage unavailable */ }
       this.rememberPlan();
       this.done.set(true);
     } catch (e) {
