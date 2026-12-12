@@ -61,6 +61,20 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
             </a>
           }
         }
+        @if (d.enquiries?.followUpsDue) {
+          <a class="hx-stat is-link" [routerLink]="auth.link('/inquiries')" [queryParams]="{ due: 'true' }">
+            <div class="hx-stat-top"><span class="hx-stat-label">Follow-ups due</span><span class="hx-stat-ic"><ci-icon name="clock" /></span></div>
+            <strong>{{ d.enquiries!.followUpsDue }}</strong>
+            <span class="hx-stat-hint">{{ d.enquiries!.myFollowUpsDue }} of them assigned to you</span>
+          </a>
+        }
+        @if (d.quotes; as qt) {
+          <a class="hx-stat is-link" [routerLink]="auth.link('/quotes')">
+            <div class="hx-stat-top"><span class="hx-stat-label">Open quotes</span><span class="hx-stat-ic"><ci-icon name="tag" /></span></div>
+            <strong>{{ qt.awaitingAnswer }}</strong>
+            <span class="hx-stat-hint">waiting for the customer · {{ qt.awaitingPayment }} accepted, not yet paid</span>
+          </a>
+        }
         @if (d.tickets; as t) {
           <a class="hx-stat is-link" [routerLink]="auth.link('/support')">
             <div class="hx-stat-top"><span class="hx-stat-label">Open tickets</span><span class="hx-stat-ic"><ci-icon name="life-buoy" /></span></div>

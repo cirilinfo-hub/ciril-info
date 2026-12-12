@@ -335,7 +335,7 @@ async function seedSamples() {
 /** `npm run db:purge-samples`: removes every sample row. Run before entering real data. */
 async function purgeSamples() {
   const used = await prisma.subscriptionItem.findMany({ where: { plan: { isSample: true } }, select: { planId: true } });
-  const usedIds = [...new Set(used.map((x) => x.planId))];
+  const usedIds = [...new Set(used.map((x) => x.planId).filter((x): x is string => x !== null))];
   const ids = (await prisma.plan.findMany({ where: { isSample: true, id: { notIn: usedIds } }, select: { id: true } })).map((p) => p.id);
   const [, , plans, t, f, pj] = await prisma.$transaction([
     prisma.planFeature.deleteMany({ where: { planId: { in: ids } } }),

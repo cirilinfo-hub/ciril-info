@@ -92,7 +92,8 @@ export class AdminTenantsService {
    * account. If the owner already has a customer account they are added directly;
    * otherwise they receive an invitation to set up their login.
    */
-  async create(actor: AuthUser, dto: AdminCreateTenantDto, meta: RequestMeta) {
+  /** `inTransaction` runs inside the creating transaction (for example to link the enquiry it came from). */
+  async create(actor: AuthUser, dto: AdminCreateTenantDto, meta: RequestMeta, inTransaction?: (tx: Prisma.TransactionClient, tenantId: string) => Promise<void>) {
     const email = dto.owner.email.toLowerCase();
     const ownerRole = await this.db.role.findUniqueOrThrow({ where: { key: 'TENANT_OWNER' }, select: { id: true, name: true } });
     const existing = await this.db.user.findUnique({ where: { email }, select: { id: true, platformRoleId: true } });
@@ -127,6 +128,7 @@ export class AdminTenantsService {
             );
           }
           await this.audit.record({ action: 'tenant.create', actorId: actor.id, tenantId: tenant.id, entityType: 'tenant', entityId: tenant.id, metadata: { name: dto.name, ownerEmail: email, ownerExisted: !!existing }, meta }, tx);
+          if (inTransaction) await inTransaction(tx, tenant.id);
           return { id: tenant.id, ownerInvited: !existing };
         });
       } catch (err) {

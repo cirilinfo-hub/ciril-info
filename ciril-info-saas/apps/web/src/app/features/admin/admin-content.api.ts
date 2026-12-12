@@ -132,21 +132,7 @@ export interface LegalDoc {
   updatedOn: string | null;
   exists: boolean;
 }
-export type InquiryStatus = 'NEW' | 'CONTACTED' | 'QUALIFIED' | 'CLOSED' | 'SPAM';
-export interface Inquiry {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  company: string | null;
-  service: string | null;
-  budget: string | null;
-  message: string;
-  status: InquiryStatus;
-  createdAt: string;
-}
-
-/** Admin portal endpoints for website content, catalogue and enquiries. */
+/** Admin portal endpoints for website content and the catalogue. Enquiries are in AdminSalesApi. */
 @Injectable()
 export class AdminContentApi {
   private readonly http = inject(HttpClient);
@@ -192,8 +178,4 @@ export class AdminContentApi {
   legal = (slug: string) => this.get<LegalDoc>(`settings/legal/${slug}`);
   saveLegal = (slug: string, body: Omit<LegalDoc, 'slug' | 'exists'>) => firstValueFrom(this.http.put<LegalDoc>(`${this.base}/settings/legal/${slug}`, body));
 
-  // enquiries
-  inquiries = (page = 1, status = '', search = '') =>
-    this.get<Paged<Inquiry> & { counts: Partial<Record<InquiryStatus, number>> }>('inquiries', { page, pageSize: 20, ...(status ? { status } : {}), ...(search ? { search } : {}) });
-  setInquiryStatus = (id: string, status: InquiryStatus) => firstValueFrom(this.http.patch<void>(`${this.base}/inquiries/${id}`, { status }));
 }

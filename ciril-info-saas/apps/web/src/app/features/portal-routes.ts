@@ -12,12 +12,14 @@ import { AdminLaunchApi } from './admin/admin-launch.api';
 import { AdminHostingApi } from './admin/admin-hosting.api';
 import { AdminKbApi } from './admin/admin-kb.api';
 import { AdminOpsApi } from './admin/admin-ops.api';
+import { AdminSalesApi } from './admin/admin-sales.api';
 import { BillingApi } from './customer/billing.api';
 import { DomainsApi } from './customer/domains.api';
 import { HostingApi } from './customer/hosting.api';
 import { AdminSupportApi, SupportApi } from './support/support.models';
 import { NotificationsApi } from './customer/notifications.api';
 import { OrganisationApi } from './customer/organisation.api';
+import { QuotesApi } from './customer/quotes.api';
 
 const CUSTOMER_NAV: NavSection[] = [
   { label: 'Overview', items: [{ path: '/', label: 'Dashboard', icon: 'grid', exact: true }] },
@@ -28,6 +30,7 @@ const CUSTOMER_NAV: NavSection[] = [
       { path: '/hosting', label: 'Hosting', icon: 'globe', permission: 'services:read' },
       { path: '/domains', label: 'Domains', icon: 'link', permission: 'services:read' },
       { path: '/invoices', label: 'Invoices', icon: 'file', permission: 'billing:read' },
+      { path: '/quotes', label: 'Quotes', icon: 'tag', permission: 'billing:read' },
       { path: '/support', label: 'Support', icon: 'life-buoy', permission: 'support:read' },
     ],
   },
@@ -65,6 +68,7 @@ const ADMIN_NAV: NavSection[] = [
       { path: '/hosting-servers', label: 'Hosting servers', icon: 'layers', permission: 'hosting:read' },
       { path: '/domains', label: 'Domains', icon: 'link', permission: 'domains:read' },
       { path: '/invoices', label: 'Invoices', icon: 'file', permission: 'billing:read' },
+      { path: '/quotes', label: 'Quotes', icon: 'tag', permission: 'billing:read' },
       { path: '/tds', label: 'TDS certificates', icon: 'receipt', permission: 'billing:read' },
       { path: '/chargebacks', label: 'Chargebacks', icon: 'shield', permission: 'billing:read' },
       { path: '/subscriptions', label: 'Subscriptions', icon: 'layers', permission: 'subscriptions:read' },
@@ -107,7 +111,7 @@ export function customerRoutes(base: string): Routes {
   return [
     {
       path: '',
-      providers: [...portalProviders('customer', base), OrganisationApi, BillingApi, SupportApi, NotificationsApi, HostingApi, DomainsApi],
+      providers: [...portalProviders('customer', base), OrganisationApi, BillingApi, QuotesApi, SupportApi, NotificationsApi, HostingApi, DomainsApi],
       children: [
         ...authPages('customer'),
         { path: 'register', title: 'Create Account · Ciril Info', canActivate: [redirectIfSignedInKeepPlan], loadComponent: () => import('./auth/register.page').then((m) => m.RegisterPage) },
@@ -127,6 +131,8 @@ export function customerRoutes(base: string): Routes {
             { path: 'order', title: 'Order · Ciril Info', canActivate: [requirePermission('services:order')], loadComponent: () => import('./customer/order.page').then((m) => m.OrderPage) },
             { path: 'services', title: 'Services · Ciril Info', canActivate: [requirePermission('services:read')], loadComponent: () => import('./customer/subscriptions.page').then((m) => m.SubscriptionsPage) },
             { path: 'invoices', title: 'Invoices · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/invoices.page').then((m) => m.InvoicesPage) },
+            { path: 'quotes', title: 'Quotes · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/quotes.page').then((m) => m.QuotesPage) },
+            { path: 'quotes/:id', title: 'Quote · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/quote-detail.page').then((m) => m.QuoteDetailPage) },
             { path: 'credit-notes/:id', title: 'Credit note · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/credit-note.page').then((m) => m.CreditNotePage) },
             { path: 'invoices/:id', title: 'Invoice · Ciril Info', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./customer/invoice-detail.page').then((m) => m.InvoiceDetailPage) },
             { path: 'support', title: 'Support · Ciril Info', canActivate: [requirePermission('support:read')], loadComponent: () => import('./support/customer-tickets.page').then((m) => m.CustomerTicketsPage) },
@@ -145,7 +151,7 @@ export function adminRoutes(base: string): Routes {
   return [
     {
       path: '',
-      providers: [...portalProviders('admin', base), AdminContentApi, AdminOpsApi, AdminSupportApi, AdminBillingApi, AdminHostingApi, AdminDomainsApi, AdminLaunchApi, AdminKbApi, NotificationsApi],
+      providers: [...portalProviders('admin', base), AdminContentApi, AdminOpsApi, AdminSupportApi, AdminBillingApi, AdminHostingApi, AdminDomainsApi, AdminLaunchApi, AdminKbApi, AdminSalesApi, NotificationsApi],
       children: [
         ...authPages('admin'),
         { path: 'setup-account', title: 'Set Up Account · Ciril Info Admin', data: { mode: 'setup' }, loadComponent: () => import('./auth/new-password.page').then((m) => m.NewPasswordPage) },
@@ -172,6 +178,9 @@ export function adminRoutes(base: string): Routes {
             { path: 'chargebacks', title: 'Chargebacks · Ciril Info Admin', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./admin/billing/chargebacks.page').then((m) => m.AdminChargebacksPage) },
             { path: 'tds', title: 'TDS certificates · Ciril Info Admin', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./admin/billing/tds.page').then((m) => m.AdminTdsPage) },
             { path: 'invoices', title: 'Invoices · Ciril Info Admin', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./admin/billing/invoices.page').then((m) => m.AdminInvoicesPage) },
+            { path: 'quotes', title: 'Quotes · Ciril Info Admin', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./admin/billing/quotes.page').then((m) => m.AdminQuotesPage) },
+            { path: 'quotes/new', title: 'New quote · Ciril Info Admin', canActivate: [requirePermission('billing:write')], loadComponent: () => import('./admin/billing/quote-edit.page').then((m) => m.AdminQuoteEditPage) },
+            { path: 'quotes/:id', title: 'Quote · Ciril Info Admin', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./admin/billing/quote-edit.page').then((m) => m.AdminQuoteEditPage) },
             { path: 'domains', title: 'Domains · Ciril Info Admin', canActivate: [requirePermission('domains:read')], loadComponent: () => import('./admin/domains/registrations.page').then((m) => m.AdminRegistrationsPage) },
             { path: 'tax', title: 'Tax rates · Ciril Info Admin', canActivate: [requirePermission('billing:read')], loadComponent: () => import('./admin/settings/tax-rates.page').then((m) => m.AdminTaxRatesPage) },
             { path: 'readiness', title: 'Launch checklist · Ciril Info Admin', canActivate: [requirePermission('settings:read')], loadComponent: () => import('./admin/settings/readiness.page').then((m) => m.AdminReadinessPage) },

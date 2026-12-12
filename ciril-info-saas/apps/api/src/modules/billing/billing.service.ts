@@ -198,7 +198,7 @@ export class BillingService {
         where: { id },
         select: {
           ...invoiceSelect, billingSnapshot: true, autoChargeAttempts: true,
-          items: { select: { id: true, description: true, quantity: true, unitPrice: true, taxRate: true, taxAmount: true, lineTotal: true } },
+          items: { select: { id: true, description: true, sacCode: true, quantity: true, unitPrice: true, taxRate: true, taxAmount: true, lineTotal: true } },
           payments: { select: { id: true, provider: true, status: true, amount: true, method: true, failureReason: true, createdAt: true }, orderBy: { createdAt: 'desc' } },
           refunds: { where: { status: 'SUCCEEDED' }, select: { id: true, amount: true, reason: true, createdAt: true, creditNote: { select: { id: true, number: true } } }, orderBy: { createdAt: 'desc' } },
           tdsDeduction: { select: { amount: true, section: true, certificateAt: true } },

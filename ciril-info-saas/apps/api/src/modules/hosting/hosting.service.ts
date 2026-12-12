@@ -92,12 +92,13 @@ export class HostingService {
         });
         if (!sub) throw new NotFoundException({ code: 'SUBSCRIPTION_NOT_FOUND', message: 'Service not found.' });
         const item = sub.items[0];
-        if (!item || !HOSTING_PRODUCT_TYPES.includes(item.plan.product.type)) throw new ConflictException({ code: 'NOT_HOSTING', message: 'This service does not include hosting.' });
+        const planId = item?.planId;
+        if (!item?.plan || !planId || !HOSTING_PRODUCT_TYPES.includes(item.plan.product.type)) throw new ConflictException({ code: 'NOT_HOSTING', message: 'This service does not include hosting.' });
         if (sub.status !== 'ACTIVE') throw new ConflictException({ code: 'NOT_ACTIVE', message: 'This service has to be paid and active before hosting can be set up.' });
         if (sub.hostingAccounts.length) throw new ConflictException({ code: 'ALREADY_SET_UP', message: 'Hosting is already set up for this service.' });
 
         const account = await tx.hostingAccount.create({
-          data: { tenantId: ctx.tenantId, subscriptionId: sub.id, planId: item.planId, primaryDomain: domain, status: 'PENDING' },
+          data: { tenantId: ctx.tenantId, subscriptionId: sub.id, planId, primaryDomain: domain, status: 'PENDING' },
           select: accountSelect,
         });
         // One create-job per account, ever: a double click or a retry cannot make a second.

@@ -47,7 +47,7 @@ export class AdminBillingService {
         id: true, number: true, status: true, currency: true, subtotal: true, discountTotal: true, taxTotal: true, total: true, amountPaid: true,
         issuedAt: true, dueAt: true, paidAt: true, voidedAt: true, billingSnapshot: true, subscriptionId: true,
         tenant: { select: { id: true, name: true } },
-        items: { select: { id: true, description: true, quantity: true, unitPrice: true, taxRate: true, taxAmount: true, lineTotal: true } },
+        items: { select: { id: true, description: true, sacCode: true, quantity: true, unitPrice: true, taxRate: true, taxAmount: true, lineTotal: true } },
         payments: { orderBy: { createdAt: 'desc' }, select: { id: true, provider: true, status: true, amount: true, method: true, failureReason: true, providerPaymentId: true, createdAt: true } },
         refunds: { orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, status: true, reason: true, createdAt: true, creditNote: { select: { id: true, number: true } } } },
         tdsDeduction: { select: { id: true, amount: true, section: true, certificateNumber: true, certificateAt: true, createdAt: true } },

@@ -25,6 +25,8 @@ import { MailService } from '../modules/mail/mail.service.js';
 import { BillingLifecycleRunner } from './billing-lifecycle.runner.js';
 import { TldCostSyncService } from '../modules/domains/tld-cost-sync.service.js';
 import { TldCostSyncRunner } from './tld-cost-sync.runner.js';
+import { AdminQuotesService } from '../modules/sales/admin-quotes.service.js';
+import { FollowUpRemindersService } from '../modules/sales/follow-up-reminders.service.js';
 import { EventsProcessor } from './email.processor.js';
 import { EVENTS_QUEUE, OutboxRelayService } from './outbox-relay.service.js';
 
@@ -64,7 +66,7 @@ import { EVENTS_QUEUE, OutboxRelayService } from './outbox-relay.service.js';
     DatabaseModule,
   ],
   providers: [OutboxRelayService, EventsProcessor, AuditService, MailService, StaffNotifier, PaymentGateway, SavedCardsService, PaymentSettlementService, AutoPayService, BillingLifecycleService, BillingLifecycleRunner, HostingGateway, HostingJobsService, HostingEventsHandler, HostingProvisionerRunner, DomainEventsHandler,
-    RegistrarGateway, AdminRegistrationsService, RegistrarAutomationService, TldCostSyncService, TldCostSyncRunner,
+    RegistrarGateway, AdminRegistrationsService, RegistrarAutomationService, TldCostSyncService, TldCostSyncRunner, AdminQuotesService, FollowUpRemindersService,
     { provide: DOMAIN_SECRET_BOX, inject: [ConfigService], useFactory: (config: ConfigService<Env, true>) => new SecretBox(config.get('DATA_ENCRYPTION_KEY', { infer: true })) },
   ],
 })
