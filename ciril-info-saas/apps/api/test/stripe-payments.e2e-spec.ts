@@ -162,9 +162,4 @@ describe('Stripe alongside the main provider (e2e)', () => {
     expect(await db.notification.count({ where: { userId: financeId, type: 'payment.dispute', body: { contains: o.number } } })).toBe(1);
   });
 
-  it('a card paid with Stripe cannot be saved for automatic payments', async () => {
-    const o = await order();
-    const r = await http().post(api(`invoices/${o.invoiceId}/pay`)).set(auth(alice.token)).send({ gateway: 'STRIPE', saveCard: true }).expect(409);
-    expect(r.body.error.code).toBe('CARDS_NOT_AVAILABLE');
-  });
 });

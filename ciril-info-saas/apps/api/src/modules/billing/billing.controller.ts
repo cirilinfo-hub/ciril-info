@@ -33,6 +33,22 @@ export class BillingController {
     return this.cards.view(ctx);
   }
 
+  /** Stripe's page for adding an international card without paying anything. */
+  @Post('billing/saved-card/setup')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  @RequireTenant('billing:pay')
+  setUpCard(@CurrentTenant() ctx: TenantContext, @ReqMeta() meta: RequestMeta) {
+    return this.cards.startSetup(ctx, meta);
+  }
+
+  @Post('billing/saved-card/confirm')
+  @HttpCode(200)
+  @RequireTenant('billing:pay')
+  confirmCard(@CurrentTenant() ctx: TenantContext, @Body() dto: ConfirmStripeDto) {
+    return this.cards.confirmSetup(ctx, dto.sessionId);
+  }
+
   @Patch('billing/saved-card')
   @RequireTenant('billing:pay')
   setAutoPay(@CurrentTenant() ctx: TenantContext, @Body() dto: AutoPayDto, @ReqMeta() meta: RequestMeta) {

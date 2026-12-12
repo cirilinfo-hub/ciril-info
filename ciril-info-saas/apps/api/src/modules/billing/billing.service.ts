@@ -220,7 +220,7 @@ export class BillingService {
       if (!invoice) throw new NotFoundException({ code: 'INVOICE_NOT_FOUND', message: 'Invoice not found.' });
       const { autoChargeAttempts: _attempts, ...rest } = invoice;
       const planned = await this.autopay.plannedCharge(ctx.tenantId, invoice);
-      const live = this.cards.available ? await tx.savedCard.findFirst({ where: { status: { in: ['PENDING', 'ACTIVE'] } }, select: { id: true } }) : null;
+      const live = this.cards.anyAvailable ? await tx.savedCard.findFirst({ where: { status: { in: ['PENDING', 'ACTIVE'] } }, select: { id: true } }) : null;
       const balance = UNPAID.includes(invoice.status) ? (await creditBalances(tx, ctx.tenantId)).find((b) => b.currency === invoice.currency)?.available : 0;
       return {
         ...rest, testMode: this.gateway.isMock,
@@ -253,10 +253,9 @@ export class BillingService {
     const saveCard = dto.saveCard === true;
     const useStripe = dto.gateway === 'STRIPE';
     if (useStripe && !this.gateway.stripe) throw new ConflictException({ code: 'STRIPE_NOT_AVAILABLE', message: 'Paying with an international card is not available right now.' });
-    if (useStripe && saveCard) throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: 'A card paid with Stripe cannot be saved for automatic payments. Pay without saving it.' });
-    if (saveCard && !this.cards.available) throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: 'Cards cannot be saved at the moment. Pay without saving it.' });
+    if (saveCard && !useStripe && !this.cards.available) throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: 'Cards cannot be saved at the moment. Pay without saving it.' });
     // The provider's customer record is made before the invoice is locked, so no provider call happens under that lock.
-    const customerId = saveCard ? await this.cards.customerId(ctx.tenantId) : null;
+    const customerId = saveCard ? await this.cards.customerId(ctx.tenantId, useStripe ? 'STRIPE' : this.gateway.id) : null;
     const r = await this.charge(ctx, id, dto, meta, customerId, useStripe);
     // Test mode settles at once: keep the card now. A real provider's checkout keeps it when its payment is settled.
     if (saveCard && r.status === 'SUCCEEDED' && !('fromCredit' in r) && this.gateway.mode === 'instant') await this.cards.adopt(r.paymentId, ctx.userId);
@@ -280,14 +279,14 @@ export class BillingService {
         throw new ConflictException({ code: 'INVOICE_NOT_PAYABLE', message: invoice.status === 'PAID' ? 'This invoice is already paid.' : 'This invoice cannot be paid.' });
       }
 
-      if (customerId && invoice.currency !== 'INR') throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: `Cards can be saved for automatic payments in INR only. Pay this ${invoice.currency} invoice without saving the card.` });
+      if (customerId && !useStripe && invoice.currency !== 'INR') throw new ConflictException({ code: 'CARDS_NOT_AVAILABLE', message: `Cards can be saved for automatic payments in INR only. Pay this ${invoice.currency} invoice without saving the card.` });
       // Account credit comes off first; only what is left is charged.
       const credit = await applyCredit(tx, { tenantId: ctx.tenantId, invoiceId: id, actorUserId: ctx.userId, idempotencyKey: key });
       if (credit.settled) {
         return { paymentId: credit.paymentId, status: 'SUCCEEDED' as const, failureReason: null, fromCredit: true, invoice: await tx.invoice.findUniqueOrThrow({ where: { id }, select: invoiceSelect }) };
       }
       const outstanding = toPaise(invoice.total.toString()) - toPaise(invoice.amountPaid.toString()) - credit.paise;
-      if (useStripe) return this.startStripeCheckout(tx, ctx, invoice, outstanding);
+      if (useStripe) return this.startStripeCheckout(tx, ctx, invoice, outstanding, customerId);
       if (this.gateway.mode === 'hosted') return this.startCheckout(tx, ctx, invoice, outstanding, customerId);
       const result = await this.gateway.charge({ amountPaise: outstanding, currency: invoice.currency, invoiceNumber: invoice.number, idempotencyKey: key, simulate: dto.simulate });
 
@@ -351,16 +350,17 @@ export class BillingService {
    * Stripe: a Checkout Session for the exact amount, and the address of Stripe's page to send the customer to. A new
    * session each time (Stripe sessions cannot be reopened); an abandoned one expires at Stripe and is closed here later.
    */
-  private async startStripeCheckout(tx: Tx, ctx: TenantContext, invoice: { id: string; number: string; currency: string }, outstanding: number) {
+  private async startStripeCheckout(tx: Tx, ctx: TenantContext, invoice: { id: string; number: string; currency: string }, outstanding: number, customerId: string | null) {
     const amount = (outstanding / 100).toFixed(2);
     const account = await tx.customerAccount.findUnique({ where: { tenantId: ctx.tenantId }, select: { billingEmail: true } });
     const key = `stripe:${invoice.id}:${randomUUID()}`;
     const session = await this.gateway.stripe!.createOrder({
       amountPaise: outstanding, currency: invoice.currency, receipt: invoice.number, idempotencyKey: key, description: `Invoice ${invoice.number}`,
       returnUrl: `${this.portalUrl}/invoices/${invoice.id}`, customerEmail: account?.billingEmail, notes: { invoiceId: invoice.id, invoiceNumber: invoice.number, tenantId: ctx.tenantId },
+      saveCard: customerId ? { customerId, maxAmountPaise: this.gateway.autopayMaxPaise } : undefined,
     });
     const created = await tx.payment.create({
-      data: { tenantId: ctx.tenantId, invoiceId: invoice.id, provider: 'STRIPE', status: 'CREATED', amount, currency: invoice.currency, providerOrderId: session.providerOrderId, idempotencyKey: key, method: 'card' },
+      data: { tenantId: ctx.tenantId, invoiceId: invoice.id, provider: 'STRIPE', status: 'CREATED', amount, currency: invoice.currency, providerOrderId: session.providerOrderId, idempotencyKey: key, method: 'card', savesCard: customerId !== null },
       select: { id: true },
     });
     return {

@@ -161,8 +161,8 @@ export class BillingLifecycleService {
       });
 
       // With a saved card and automatic payments on, this email is also the advance notice of the charge: card, amount, date.
-      const card = this.gateway.savesCards ? await tx.savedCard.findFirst({ where: { tenantId: sub.tenantId, provider: this.gateway.id, status: 'ACTIVE', autoPay: true }, select: { network: true, last4: true, maxAmount: true } }) : null;
-      const autoPay = card && toPaise(invoice.total.toString()) <= toPaise(card.maxAmount.toString()) ? { card: cardLabel(card), date: autoChargeDate(now, invoice.dueAt!).toISOString().slice(0, 10) } : undefined;
+      const card = await tx.savedCard.findFirst({ where: { tenantId: sub.tenantId, provider: { in: this.gateway.cardProviders() }, status: 'ACTIVE', autoPay: true }, select: { network: true, last4: true, maxAmount: true } });
+      const autoPay = card && (!card.maxAmount || toPaise(invoice.total.toString()) <= toPaise(card.maxAmount.toString())) ? { card: cardLabel(card), date: autoChargeDate(now, invoice.dueAt!).toISOString().slice(0, 10) } : undefined;
       await this.notifyOwners(tx, sub.tenantId, { type: 'invoice.renewal', title: `Renewal invoice ${invoice.number}`, body: autoPay ? `Due ${invoice.dueAt!.toISOString().slice(0, 10)}. It will be charged to your ${autoPay.card} on ${autoPay.date}.` : `Due ${invoice.dueAt!.toISOString().slice(0, 10)}`, link: `/invoices/${invoice.id}` });
       await this.mail.enqueue(
         { template: 'renewal-invoice', to: account.billingEmail, data: { number: invoice.number, total: `${sub.currency} ${invoice.total.toString()}`, dueDate: invoice.dueAt!.toISOString().slice(0, 10), link: `${this.portalUrl}/invoices/${invoice.id}`, ...(autoPay ? { autoPay } : {}) } },

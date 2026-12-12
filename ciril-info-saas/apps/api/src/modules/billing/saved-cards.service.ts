@@ -1,10 +1,12 @@
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../../config/env.js';
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import type { SavedCardStatus } from '../../generated/prisma/client.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { StaffNotifier } from '../notifications/staff-notifier.service.js';
 import { PaymentGateway } from './payment-gateway.js';
-import type { SavedCardInfo } from './providers/payment-provider.js';
+import type { ProviderId, SavedCardInfo } from './providers/payment-provider.js';
 import { cardContact, cardLabel } from './saved-cards.logic.js';
 
 const LIVE: SavedCardStatus[] = ['PENDING', 'ACTIVE'];
@@ -13,33 +15,47 @@ const cardSelect = {
   id: true, status: true, network: true, last4: true, expiryMonth: true, expiryYear: true, maxAmount: true, autoPay: true, failureReason: true, createdAt: true, confirmedAt: true,
 } as const;
 
+const noSetup = () => new NotFoundException({ code: 'CARD_SETUP_NOT_FOUND', message: 'We could not find that card page. Please try adding the card again.' });
+
 /**
  * Cards saved for automatic renewal payments. The card is typed into the provider's own window and stays with the
- * provider; we keep its token id and what lets the customer recognise it. A card is saved only when a payment the
- * customer made with "save this card" ticked has succeeded, and an organisation has one card in use at a time.
+ * provider; we keep its token id and what lets the customer recognise it. A card is saved when a payment the customer
+ * made with "save this card" ticked has succeeded, or (at Stripe) when they enter one without paying. An organisation
+ * has one card in use at a time, whichever provider holds it.
  */
 @Injectable()
 export class SavedCardsService {
   private readonly log = new Logger(SavedCardsService.name);
+  private readonly portalUrl: string;
 
   constructor(
     private readonly db: PlatformPrisma,
     private readonly tenantDb: TenantPrisma,
     private readonly gateway: PaymentGateway,
     private readonly staff: StaffNotifier,
-  ) {}
+    config: ConfigService<Env, true>,
+  ) {
+    this.portalUrl = config.get('CUSTOMER_PORTAL_URL', { infer: true }).replace(/\/$/, '');
+  }
 
+  /** The main provider saves cards (with a payment). */
   get available() {
     return this.gateway.savesCards;
+  }
+
+  /** Some connected provider does, so there can be a card in use. */
+  get anyAvailable() {
+    return this.gateway.cardProviders().length > 0;
+  }
+
+  private shape<T>(card: T) {
+    return { available: this.anyAvailable, stripe: Boolean(this.gateway.stripe), card };
   }
 
   // ───────────────────────────── customer portal ─────────────────────────────
 
   view(ctx: TenantContext) {
-    return this.tenantDb.run(ctx, async (tx) => ({
-      available: this.available,
-      card: await tx.savedCard.findFirst({ where: { status: { in: LIVE } }, select: cardSelect }),
-    }));
+    return this.tenantDb.run(ctx, async (tx) => this.shape(await tx.savedCard.findFirst({ where: { status: { in: LIVE } }, select: cardSelect })));
   }
 
   setAutoPay(ctx: TenantContext, autoPay: boolean, meta: RequestMeta) {
@@ -48,21 +64,53 @@ export class SavedCardsService {
       if (!card) throw new NotFoundException({ code: 'NO_SAVED_CARD', message: 'There is no saved card.' });
       await tx.savedCard.update({ where: { id: card.id }, data: { autoPay } });
       await tx.auditLog.create({ data: { action: autoPay ? 'card.autopay_on' : 'card.autopay_off', actorId: ctx.userId, tenantId: ctx.tenantId, entityType: 'saved_card', entityId: card.id, ipAddress: meta.ip ?? null, requestId: meta.requestId } });
-      return { available: this.available, card: await tx.savedCard.findUniqueOrThrow({ where: { id: card.id }, select: cardSelect }) };
+      return this.shape(await tx.savedCard.findUniqueOrThrow({ where: { id: card.id }, select: cardSelect }));
     });
   }
 
   /** The card is taken out of use here first, so it can never be charged again, then deleted at the provider. */
   async remove(ctx: TenantContext, meta: RequestMeta) {
     const card = await this.tenantDb.run(ctx, async (tx) => {
-      const c = await tx.savedCard.findFirst({ where: { status: { in: LIVE } }, select: { id: true, providerCustomerId: true, providerTokenId: true, network: true, last4: true } });
+      const c = await tx.savedCard.findFirst({ where: { status: { in: LIVE } }, select: { id: true, provider: true, providerCustomerId: true, providerTokenId: true, network: true, last4: true } });
       if (!c) throw new NotFoundException({ code: 'NO_SAVED_CARD', message: 'There is no saved card.' });
       await tx.savedCard.update({ where: { id: c.id }, data: { status: 'REMOVED', removedAt: new Date(), autoPay: false } });
       await tx.auditLog.create({ data: { action: 'card.removed', actorId: ctx.userId, tenantId: ctx.tenantId, entityType: 'saved_card', entityId: c.id, ipAddress: meta.ip ?? null, requestId: meta.requestId } });
       return c;
     });
     await this.deleteAtProvider(ctx.tenantId, card);
-    return { available: this.available, card: null };
+    return this.shape(null);
+  }
+
+  // ───────────────────────────── a card without a payment (Stripe) ─────────────────────────────
+
+  async startSetup(ctx: TenantContext, meta: RequestMeta) {
+    const stripe = this.gateway.stripe;
+    if (!stripe) throw new ConflictException({ code: 'STRIPE_NOT_AVAILABLE', message: 'Adding an international card is not available right now.' });
+    const customerId = await this.customerId(ctx.tenantId, 'STRIPE');
+    const session = await stripe.createCardSetup(customerId, `${this.portalUrl}/invoices`);
+    await this.db.auditLog.create({ data: { action: 'card.setup_started', actorId: ctx.userId, tenantId: ctx.tenantId, entityType: 'saved_card', ipAddress: meta.ip ?? null, requestId: meta.requestId } });
+    return session;
+  }
+
+  /** The customer is back from the card page. Stripe is asked what happened there; the browser's word counts for nothing. */
+  async confirmSetup(ctx: TenantContext, sessionId: string) {
+    const stripe = this.gateway.stripe;
+    const acct = await this.db.customerAccount.findUnique({ where: { tenantId: ctx.tenantId }, select: { stripeCustomerId: true } });
+    if (!stripe || !acct?.stripeCustomerId) throw noSetup();
+    const s = await stripe.setupSession(sessionId);
+    if (!s || s.customerId !== acct.stripeCustomerId) throw noSetup();
+    if (s.card) await this.record(ctx.tenantId, acct.stripeCustomerId, s.card, ctx.userId, 'STRIPE');
+    return this.view(ctx);
+  }
+
+  /** The same, from Stripe's webhook. Returns a note when there is nothing to do with it. */
+  async setupFinished(sessionId: string, customerId: string | null): Promise<string | null> {
+    const acct = customerId ? await this.db.customerAccount.findFirst({ where: { stripeCustomerId: customerId }, select: { tenantId: true } }) : null;
+    if (!customerId || !acct || !this.gateway.stripe) return 'no organisation for this card';
+    const s = await this.gateway.stripe.setupSession(sessionId);
+    if (!s?.card || s.customerId !== customerId) return 'no card on this page';
+    await this.record(acct.tenantId, customerId, s.card, null, 'STRIPE');
+    return null;
   }
 
   // ───────────────────────────── saving a card ─────────────────────────────
@@ -79,13 +127,15 @@ export class SavedCardsService {
   }
 
   /** The provider's customer record for this organisation: made, and remembered, the first time a card is saved. */
-  async customerId(tenantId: string): Promise<string> {
-    const acct = await this.db.customerAccount.findUnique({ where: { tenantId }, select: { paymentCustomerId: true } });
-    if (acct?.paymentCustomerId) return acct.paymentCustomerId;
+  async customerId(tenantId: string, provider: ProviderId = this.gateway.id): Promise<string> {
+    const column = provider === 'STRIPE' ? 'stripeCustomerId' : 'paymentCustomerId';
+    const acct = await this.db.customerAccount.findUnique({ where: { tenantId }, select: { paymentCustomerId: true, stripeCustomerId: true } });
+    const known = acct?.[column];
+    if (known) return known;
     const h = await this.holder(tenantId);
-    if (!h.contact) throw new ConflictException({ code: 'PHONE_NEEDED', message: 'Add a phone number under Organisation before saving a card. Banks need it for automatic payments.' });
-    const id = await this.gateway.ensureCustomer({ name: h.name, email: h.email, contact: h.contact });
-    await this.db.customerAccount.updateMany({ where: { tenantId, paymentCustomerId: null }, data: { paymentCustomerId: id } });
+    if (!h.contact && provider !== 'STRIPE') throw new ConflictException({ code: 'PHONE_NEEDED', message: 'Add a phone number under Organisation before saving a card. Banks need it for automatic payments.' });
+    const id = await this.gateway.ensureCustomer({ name: h.name, email: h.email, contact: h.contact ?? '' }, provider);
+    await this.db.customerAccount.updateMany({ where: { tenantId, [column]: null }, data: { [column]: id } });
     return id;
   }
 
@@ -94,37 +144,42 @@ export class SavedCardsService {
    * replaces the card the organisation had. Never throws: the payment is already settled whatever happens here.
    */
   async adopt(paymentId: string, actorUserId: string | null = null): Promise<void> {
-    const p = await this.db.payment.findUnique({ where: { id: paymentId }, select: { tenantId: true, savesCard: true, status: true, providerPaymentId: true, invoice: { select: { number: true } } } });
-    if (!p?.savesCard || p.status !== 'SUCCEEDED' || !p.providerPaymentId || !this.available) return;
+    const p = await this.db.payment.findUnique({ where: { id: paymentId }, select: { tenantId: true, provider: true, savesCard: true, status: true, providerPaymentId: true, invoice: { select: { number: true } } } });
+    if (!p?.savesCard || p.status !== 'SUCCEEDED' || !p.providerPaymentId) return;
+    const provider = p.provider as ProviderId;
+    if (!this.gateway.cardProviders().includes(provider)) return;
     try {
-      const customerId = await this.customerId(p.tenantId);
-      const info = await this.gateway.cardForPayment(customerId, p.providerPaymentId);
+      const customerId = await this.customerId(p.tenantId, provider);
+      const info = await this.gateway.cardForPayment(customerId, p.providerPaymentId, provider);
       if (!info) {
         await this.db.auditLog.create({ data: { action: 'card.not_saved', tenantId: p.tenantId, entityType: 'payment', entityId: paymentId } });
         await this.notifyOwners(p.tenantId, { type: 'card.not_saved', title: 'Your card was not saved', body: `The payment for ${p.invoice.number} went through, but the card was not saved for automatic payments. Tick “save this card” when you next pay by card.`, link: '/invoices' });
         return;
       }
-      await this.record(p.tenantId, customerId, info, actorUserId);
+      await this.record(p.tenantId, customerId, info, actorUserId, provider);
     } catch (e) {
       this.log.error(`saving the card from payment ${paymentId} failed: ${(e as Error).message}`);
       await this.db.auditLog.create({ data: { action: 'card.save_failed', tenantId: p.tenantId, entityType: 'payment', entityId: paymentId, metadata: { reason: (e as Error).message.slice(0, 200) } } }).catch(() => undefined);
     }
   }
 
-  private async record(tenantId: string, customerId: string, info: SavedCardInfo, actorUserId: string | null) {
-    const known = await this.db.savedCard.findUnique({ where: { provider_providerTokenId: { provider: this.gateway.id, providerTokenId: info.tokenId } }, select: { id: true } });
+  private async record(tenantId: string, customerId: string, info: SavedCardInfo, actorUserId: string | null, provider: ProviderId) {
+    const known = await this.db.savedCard.findUnique({ where: { provider_providerTokenId: { provider, providerTokenId: info.tokenId } }, select: { id: true } });
     if (known) return;
+    // The limit is a rupee amount, so a Stripe card of an organisation billed in another currency has none.
+    const acct = provider === 'STRIPE' ? await this.db.customerAccount.findUnique({ where: { tenantId }, select: { currency: true } }) : null;
+    const maxAmount = acct && acct.currency !== 'INR' ? null : (this.gateway.autopayMaxPaise / 100).toFixed(2);
     const status: SavedCardStatus = info.state === 'ACTIVE' ? 'ACTIVE' : info.state === 'PENDING' ? 'PENDING' : 'REJECTED';
     const now = new Date();
-    let replaced: { id: string; providerCustomerId: string; providerTokenId: string }[] = [];
+    let replaced: { id: string; provider: string; providerCustomerId: string; providerTokenId: string }[] = [];
     try {
       replaced = await this.db.$transaction(async (tx) => {
-        const old = status === 'REJECTED' ? [] : await tx.savedCard.findMany({ where: { tenantId, status: { in: LIVE } }, select: { id: true, providerCustomerId: true, providerTokenId: true } });
+        const old = status === 'REJECTED' ? [] : await tx.savedCard.findMany({ where: { tenantId, status: { in: LIVE } }, select: { id: true, provider: true, providerCustomerId: true, providerTokenId: true } });
         if (old.length) await tx.savedCard.updateMany({ where: { id: { in: old.map((o) => o.id) } }, data: { status: 'REMOVED', removedAt: now, autoPay: false, failureReason: 'Replaced by a newer card.' } });
         const card = await tx.savedCard.create({
           data: {
-            tenantId, provider: this.gateway.id, providerCustomerId: customerId, providerTokenId: info.tokenId, status, network: info.network, last4: info.last4,
-            expiryMonth: info.expiryMonth, expiryYear: info.expiryYear, maxAmount: (this.gateway.autopayMaxPaise / 100).toFixed(2), createdBy: actorUserId,
+            tenantId, provider, providerCustomerId: customerId, providerTokenId: info.tokenId, status, network: info.network, last4: info.last4,
+            expiryMonth: info.expiryMonth, expiryYear: info.expiryYear, maxAmount, createdBy: actorUserId,
             confirmedAt: status === 'ACTIVE' ? now : null, failureReason: status === 'REJECTED' ? (info.failureReason ?? 'Your bank did not allow automatic payments on this card.').slice(0, 255) : null,
           },
           select: { id: true },
@@ -193,9 +248,9 @@ export class SavedCardsService {
     return changed;
   }
 
-  private async deleteAtProvider(tenantId: string, c: { providerCustomerId: string; providerTokenId: string }) {
+  private async deleteAtProvider(tenantId: string, c: { provider: string; providerCustomerId: string; providerTokenId: string }) {
     try {
-      await this.gateway.removeCard(c.providerCustomerId, c.providerTokenId);
+      await this.gateway.removeCard(c.providerCustomerId, c.providerTokenId, c.provider as ProviderId);
     } catch (e) {
       // It can no longer be charged by us (it is not in use here), but staff should delete it at the provider too.
       this.log.warn(`deleting card ${c.providerTokenId} at the provider failed: ${(e as Error).message}`);

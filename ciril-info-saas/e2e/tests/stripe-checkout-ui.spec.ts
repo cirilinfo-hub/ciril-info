@@ -37,14 +37,14 @@ async function signedInWithUnpaidInvoice(page: Page) {
   return invoiceId;
 }
 
-async function stripeMode(page: Page, invoiceId: string, confirm: 'SUCCEEDED' | 'PENDING') {
+async function stripeMode(page: Page, invoiceId: string, confirm: 'SUCCEEDED' | 'PENDING', extra: object = {}) {
   const paid = { value: false };
   const sent: { pay: Record<string, unknown>[]; confirm: Record<string, unknown>[] } = { pay: [], confirm: [] };
   await page.route(`**/api/v1/invoices/${invoiceId}`, async (route: Route) => {
     const real = await route.fetch().catch(() => null);
     if (!real) return;
     const body = await real.json().catch(() => ({}));
-    await route.fulfill({ json: { ...body, testMode: false, stripe: true, ...(paid.value ? { status: 'PAID', paidAt: new Date().toISOString() } : {}) } });
+    await route.fulfill({ json: { ...body, testMode: false, stripe: true, ...extra, ...(paid.value ? { status: 'PAID', paidAt: new Date().toISOString() } : {}) } });
   });
   await page.route('**/api/v1/invoices/*/pay', async (route: Route) => {
     sent.pay.push(route.request().postDataJSON() as Record<string, unknown>);
@@ -94,5 +94,45 @@ test.describe('Paying with Stripe (page behaviour)', () => {
     await expect(page.getByText('The card payment was cancelled. Nothing was charged')).toBeVisible();
     expect(sent.confirm).toHaveLength(0);
     await expect(page.getByRole('button', { name: 'Pay with an international card' })).toBeEnabled();
+  });
+
+  test('the customer can have the international card saved while paying', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'runs once');
+    test.setTimeout(90_000);
+    const invoiceId = await signedInWithUnpaidInvoice(page);
+    const sent = await stripeMode(page, invoiceId, 'SUCCEEDED', { cards: { available: false, saved: false, autoPay: null } });
+    await page.goto(`/portal/invoices/${invoiceId}`);
+    await page.getByRole('checkbox', { name: 'Save my international card and pay renewals automatically' }).check();
+    await page.getByRole('button', { name: 'Pay with an international card' }).click();
+    await expect(page.getByText('Payment received.')).toBeVisible();
+    expect(sent.pay[0]).toMatchObject({ gateway: 'STRIPE', saveCard: true });
+  });
+
+  test('a card can be added on the invoices page without paying anything', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop', 'runs once');
+    test.setTimeout(90_000);
+    await signedInWithUnpaidInvoice(page);
+    const card = { id: 'c1', status: 'ACTIVE', network: 'Visa', last4: '4242', expiryMonth: 12, expiryYear: 2032, maxAmount: null, autoPay: true, failureReason: null };
+    const confirmed: unknown[] = [];
+    let saved = false;
+    await page.route('**/api/v1/billing/saved-card', (route) => route.fulfill({ json: { available: true, stripe: true, card: saved ? card : null } }));
+    // Stripe's page would take the card and send the customer back like this.
+    await page.route('**/api/v1/billing/saved-card/setup', (route) => route.fulfill({ json: { redirectUrl: '/portal/invoices?card=success&session=cs_test_card' } }));
+    await page.route('**/api/v1/billing/saved-card/confirm', (route) => {
+      confirmed.push(route.request().postDataJSON());
+      saved = true;
+      return route.fulfill({ json: { available: true, stripe: true, card } });
+    });
+    await page.goto('/portal/invoices');
+    await page.getByRole('button', { name: 'Add an international card' }).click();
+    await expect(page.getByText('Your card is saved for automatic renewals.')).toBeVisible();
+    await expect(page.getByTestId('saved-card')).toContainText('Visa ending 4242');
+    await expect(page.getByText('Renewal invoices are charged to this card a day before they are due.')).toBeVisible(); // no rupee limit to quote
+    expect(confirmed).toEqual([{ sessionId: 'cs_test_card' }]);
+    await expect(page).toHaveURL(/\/portal\/invoices$/);
+
+    await page.goto('/portal/invoices?card=cancelled');
+    await expect(page.getByText('No card was added.')).toBeVisible();
+    expect(confirmed).toHaveLength(1);
   });
 });

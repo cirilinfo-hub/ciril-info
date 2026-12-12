@@ -57,6 +57,8 @@ export interface InvoiceDetail extends InvoiceRow {
 
 export interface SavedCardView {
   available: boolean;
+  /** Stripe is connected: an international card can be added without paying. */
+  stripe?: boolean;
   card: {
     id: string;
     status: 'PENDING' | 'ACTIVE';
@@ -64,7 +66,7 @@ export interface SavedCardView {
     last4: string | null;
     expiryMonth: number | null;
     expiryYear: number | null;
-    maxAmount: string;
+    maxAmount: string | null;
     autoPay: boolean;
   } | null;
 }
@@ -173,6 +175,13 @@ export class BillingApi {
   }
   removeSavedCard() {
     return firstValueFrom(this.http.delete<SavedCardView>(`${this.base}/billing/saved-card`));
+  }
+  /** Stripe's page for adding an international card without paying. */
+  setUpCard() {
+    return firstValueFrom(this.http.post<{ redirectUrl: string }>(`${this.base}/billing/saved-card/setup`, {}));
+  }
+  confirmCard(sessionId: string) {
+    return firstValueFrom(this.http.post<SavedCardView>(`${this.base}/billing/saved-card/confirm`, { sessionId }));
   }
   subscriptions(page = 1) {
     return firstValueFrom(this.http.get<Paged<SubscriptionRow>>(`${this.base}/subscriptions`, { params: { page, pageSize: 20 } }));

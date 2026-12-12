@@ -26,7 +26,7 @@ In progress: plan review → order → gap-free invoice number → pay → subsc
 
 **Chargebacks**: Razorpay's dispute webhooks are recorded against the invoice (amount, reason, phase, respond-by date, outcome); billing staff are notified when one opens and when it is won or lost, and see them in Admin > Chargebacks, on the dashboard while open, and on the invoice. Evidence is sent in Razorpay's dashboard; a lost chargeback changes no invoice or service by itself (see `PAYMENTS.md`).
 
-**Stripe alongside Razorpay**: with `STRIPE_SECRET_KEY` set, unpaid invoices also offer Pay with an international card (Stripe Checkout, redirect and back); a payment counts only once Stripe confirms the session (our own lookup or the signed webhook) with a matching amount, lost webhooks are looked up, refunds and chargebacks go through Stripe; saved cards stay with Razorpay. Tested against a pretend Stripe only (see `PAYMENTS.md`). Proration is deliberately not built: plan changes take effect at renewal.
+**Stripe alongside Razorpay**: with `STRIPE_SECRET_KEY` set, unpaid invoices also offer Pay with an international card (Stripe Checkout, redirect and back); a payment counts only once Stripe confirms the session (our own lookup or the signed webhook) with a matching amount, lost webhooks are looked up, refunds and chargebacks go through Stripe; a card can be saved there too, while paying or without paying, and is charged for renewals (no rupee limit outside India). Tested against a pretend Stripe only (see `PAYMENTS.md`). Proration is deliberately not built: plan changes take effect at renewal.
 
 ## Phase 5 Admin content
 

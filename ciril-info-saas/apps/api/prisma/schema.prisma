@@ -732,6 +732,8 @@ model CustomerAccount {
   currency      String   @default("INR") @db.Char(3)
   /// The payment provider's customer record (Razorpay customer id), made when a card is first saved.
   paymentCustomerId String? @map("payment_customer_id") @db.VarChar(120)
+  /// Stripe's customer record, made when a card is first saved there.
+  stripeCustomerId String? @map("stripe_customer_id") @db.VarChar(120)
   /// Free-form notes visible to platform staff only.
   internalNotes String?  @map("internal_notes")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -1449,8 +1451,9 @@ model SavedCard {
   last4              String?         @db.VarChar(4)
   expiryMonth        Int?            @map("expiry_month")
   expiryYear         Int?            @map("expiry_year")
-  /// The most one automatic charge may take (the limit the standing instruction was set up with).
-  maxAmount          Decimal         @map("max_amount") @db.Decimal(14, 2)
+  /// The most one automatic charge may take (the limit the standing instruction was set up with). Null: no limit,
+  /// for a Stripe card of an organisation billed outside India (the configured limit is a rupee amount).
+  maxAmount          Decimal?        @map("max_amount") @db.Decimal(14, 2)
   /// The customer can keep the card but stop automatic payments.
   autoPay            Boolean         @default(true) @map("auto_pay")
   failureReason      String?         @map("failure_reason") @db.VarChar(255)

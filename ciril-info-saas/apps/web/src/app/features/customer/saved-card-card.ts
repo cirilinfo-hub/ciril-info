@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, type OnInit, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Dialog } from '../../design-system/dialogs/dialog';
@@ -7,7 +8,8 @@ import { BillingApi, type SavedCardView, money } from './billing.api';
 
 /**
  * The organisation's saved card on the Invoices page: which card it is, whether renewals are charged to it
- * automatically, and a way to remove it. Hidden entirely when cards cannot be saved.
+ * automatically, and a way to remove it. With Stripe connected, an international card can be added here without paying.
+ * Hidden entirely when cards cannot be saved.
  */
 @Component({
   selector: 'ci-saved-card',
@@ -39,7 +41,7 @@ import { BillingApi, type SavedCardView, money } from './billing.api';
             @if (c.status === 'PENDING') {
               <p class="cf-help">Your bank is still confirming the card for automatic payments. This usually takes a few minutes.</p>
             } @else if (c.autoPay) {
-              <p class="cf-help">Renewal invoices up to {{ fmt(c.maxAmount) }} are charged to this card a day before they are due. We email you the amount and the date first.</p>
+              <p class="cf-help">Renewal invoices{{ c.maxAmount ? ' up to ' + fmt(c.maxAmount) : '' }} are charged to this card a day before they are due. We email you the amount and the date first.</p>
             } @else {
               <p class="cf-help">Automatic payments are off. Renewal invoices wait for you to pay them.</p>
             }
@@ -51,6 +53,12 @@ import { BillingApi, type SavedCardView, money } from './billing.api';
             }
           } @else {
             <p class="cf-help" data-testid="no-saved-card">No card is saved. When you next pay an invoice by card, tick “Save this card” and your renewals will be paid automatically.</p>
+          }
+          @if (v.stripe && auth.can('billing:pay')) {
+            <div class="actions">
+              <button type="button" class="cf-btn cf-btn-secondary cf-btn-sm" [disabled]="busy()" (click)="addCard()">{{ v.card ? 'Use a different international card' : 'Add an international card' }}</button>
+              <span class="cf-help">Entered on Stripe’s secure page. Nothing is charged now.</span>
+            </div>
           }
         </section>
       }
@@ -69,6 +77,7 @@ import { BillingApi, type SavedCardView, money } from './billing.api';
 export class SavedCardCard implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(BillingApi);
+  private readonly route = inject(ActivatedRoute);
   protected readonly view = signal<SavedCardView | null>(null);
   protected readonly busy = signal(false);
   protected readonly confirming = signal(false);
@@ -77,7 +86,38 @@ export class SavedCardCard implements OnInit {
   protected readonly fmt = (v: string) => money(v);
 
   ngOnInit() {
-    void this.load();
+    void this.load().then(() => this.backFromStripe());
+  }
+
+  /** Stripe sends the customer back here with ?card=success&session=... or ?card=cancelled. */
+  private async backFromStripe() {
+    const q = this.route.snapshot.queryParamMap;
+    const outcome = q.get('card');
+    if (!outcome) return;
+    // Leave the address clean so a reload does not confirm again.
+    history.replaceState(null, '', location.pathname);
+    if (outcome !== 'success') {
+      this.notice.set('No card was added.');
+      return;
+    }
+    const session = q.get('session');
+    if (!session) return;
+    await this.act(async () => {
+      const view = await this.api.confirmCard(session);
+      this.view.set(view);
+      this.notice.set(view.card ? 'Your card is saved for automatic renewals.' : 'The card was not saved yet. Please try adding it again.');
+    });
+  }
+
+  protected async addCard() {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      window.location.assign((await this.api.setUpCard()).redirectUrl);
+    } catch (e) {
+      this.error.set(toApiError(e).message);
+      this.busy.set(false);
+    }
   }
 
   protected pad(n: number) {
