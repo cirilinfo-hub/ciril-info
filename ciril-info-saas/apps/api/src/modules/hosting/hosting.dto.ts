@@ -39,8 +39,17 @@ export class SuspendDto {
 const lower = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value);
 const PANEL_NAME = { message: 'Use up to 16 lower-case letters, digits and underscores.' };
 
+/** Mail, FTP and MySQL servers each have their own rules; this satisfies all of them. */
+const PANEL_PASSWORD = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])[\x21-\x7E]{10,64}$/;
+
+/** A password the customer chooses for something in their hosting. Left out, a random one is generated. Never stored. */
+export class PanelPasswordDto {
+  @ApiPropertyOptional({ description: 'Leave out to have one generated.' })
+  @IsOptional() @IsString() @Matches(PANEL_PASSWORD, { message: 'Use 10 to 64 characters with a capital letter, a small letter, a number and a symbol, and no spaces.' }) password?: string;
+}
+
 /** The customer's part of a database or database user name; the account's prefix is added for them. */
-export class PanelNameDto {
+export class PanelDatabaseDto extends PanelPasswordDto {
   @ApiProperty({ example: 'shop', description: 'Lower-case letters, digits and underscores; the account prefix is added.' })
   @Transform(lower) @IsString() @Matches(/^[a-z0-9_]{1,16}$/, PANEL_NAME) name!: string;
 }
@@ -52,7 +61,7 @@ export class PanelToggleDto {
 const MAILBOX = { message: 'Use letters, digits, dots, hyphens and underscores before the @.' };
 const MAILBOX_RE = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
 
-export class CreateMailboxDto {
+export class CreateMailboxDto extends PanelPasswordDto {
   @ApiProperty({ example: 'hello', description: 'The part before the @.' }) @Transform(lower) @IsString() @Matches(MAILBOX_RE, MAILBOX) login!: string;
   @ApiProperty({ example: 1024, description: 'Space for this mailbox, in MB.' }) @IsInt() @Min(100, { message: 'Give a mailbox at least 100 MB.' }) @Max(51_200, { message: 'A mailbox can have at most 50 GB.' }) quotaMb!: number;
 }
@@ -91,7 +100,7 @@ export class PanelRenameDto {
 
 export const FTP_KINDS = ['ftp', 'sftp'] as const;
 
-export class CreateFtpAccountDto {
+export class CreateFtpAccountDto extends PanelPasswordDto {
   @ApiProperty({ enum: FTP_KINDS }) @IsIn(FTP_KINDS) kind!: (typeof FTP_KINDS)[number];
   @ApiProperty({ example: 'designer' }) @Transform(lower) @IsString() @Matches(/^[a-z0-9_]{1,16}$/, PANEL_NAME) name!: string;
   @ApiProperty({ description: 'Its folder, inside the home folder.' }) @IsString() @MaxLength(1024) folder!: string;

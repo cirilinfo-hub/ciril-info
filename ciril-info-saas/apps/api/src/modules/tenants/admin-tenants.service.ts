@@ -12,6 +12,7 @@ import { MailService } from '../mail/mail.service.js';
 import { currencyFor } from '../../common/geo/markets.js';
 import { changeCountry, checkTaxId } from './country.js';
 import type { AdminCreateTenantDto, AdminTenantListQuery, AdminUpdateTenantDto } from './tenants.dto.js';
+import { newBillingAddress } from './billing-address.js';
 
 const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 60) || 'org';
 
@@ -103,6 +104,7 @@ export class AdminTenantsService {
       throw new ConflictException({ code: 'STAFF_EMAIL', message: 'That email belongs to a staff account. Use a different owner email.' });
     }
     const actorUser = await this.db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { firstName: true, lastName: true } });
+    const address = dto.address ? newBillingAddress(dto.country ?? 'IN', dto.address) : null;
 
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
@@ -112,6 +114,7 @@ export class AdminTenantsService {
               name: dto.name,
               slug: `${slugify(dto.name)}-${randomToken(3).toLowerCase().replace(/[^a-z0-9]/g, '')}`,
               status: 'ACTIVE',
+              ...(address ? { addresses: { create: address } } : {}),
               customerAccount: { create: { accountNo: `CI-${randomInt(100_000, 1_000_000)}`, billingEmail: email, companyName: dto.name, phone: dto.phone ?? null, country: dto.country ?? 'IN', currency: currencyFor(dto.country ?? 'IN') } },
             },
             select: { id: true, name: true },

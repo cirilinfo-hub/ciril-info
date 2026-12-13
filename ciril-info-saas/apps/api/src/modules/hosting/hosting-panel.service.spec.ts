@@ -16,13 +16,14 @@ function setup(opts: { account?: Record<string, unknown> | null; providerId?: st
     if (opts.fails) throw opts.fails;
     return { database: 'asha_shop', user: { login: 'asha_shop', password: 'secret-Pass-123' } };
   });
-  const panel = vi.fn(async () => ({ overview, createDatabase }));
+  const resetMailboxPassword = vi.fn(async (_id: number, password?: string) => ({ login: 'hi@asha.in', password: password ?? 'Generated-1a' }));
+  const panel = vi.fn(async () => ({ overview, createDatabase, resetMailboxPassword }));
   const auditCreate = vi.fn(async () => ({}));
   const db = { run: vi.fn(async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ hostingAccount: { findUnique: async () => account }, auditLog: { create: auditCreate } })) };
   const platform = { hostingAccount: { findMany: vi.fn(async () => (opts.onFastpanel === false ? [] : [{ id: 'a1' }])) } };
   const gateway = { provider: { id: opts.providerId ?? 'SERVERS', panel } };
   const svc = new HostingPanelService(db as unknown as TenantPrisma, platform as unknown as PlatformPrisma, gateway as unknown as HostingGateway);
-  return { svc, panel, overview, auditCreate };
+  return { svc, panel, overview, auditCreate, createDatabase, resetMailboxPassword };
 }
 
 describe('client-area hosting panel', () => {
@@ -53,6 +54,15 @@ describe('client-area hosting panel', () => {
     const e = await setup({ fails: new ProvisioningError('There is no user asha on the FASTPANEL server.', false) }).svc.overview(ctx, 'a1').catch((x: unknown) => x);
     expect(e).toMatchObject({ response: { code: 'PANEL_REFUSED' } });
     expect(JSON.stringify((e as { response: unknown }).response)).not.toContain('FASTPANEL');
+  });
+
+  it("passes the customer's own password to the server and keeps it out of the audit log", async () => {
+    const t = setup();
+    await t.svc.createDatabase(ctx, 'a1', 'shop', {} as never, 'My-own-Pass-1');
+    expect(t.createDatabase).toHaveBeenCalledWith('shop', 'My-own-Pass-1');
+    await t.svc.resetMailboxPassword(ctx, 'a1', 7, {} as never, 'My-own-Pass-2');
+    expect(t.resetMailboxPassword).toHaveBeenCalledWith(7, 'My-own-Pass-2');
+    expect(JSON.stringify(t.auditCreate.mock.calls)).not.toContain('My-own-Pass');
   });
 
   it('a change is recorded in the audit log without its password, and a refusal written for the customer is shown as it is', async () => {

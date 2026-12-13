@@ -72,7 +72,7 @@ export class ServersHostingProvider implements HostingProvider {
   async terminate(req: { accountId?: string; panelUsername: string; domain: string }) {
     await this.adapter(await this.serverFor(req.accountId, false)).terminate(req);
   }
-  async resetPanelLogin(req: { accountId?: string; panelUsername: string; domain: string }) {
+  async resetPanelLogin(req: { accountId?: string; panelUsername: string; domain: string; password?: string }) {
     const adapter = this.adapter(await this.serverFor(req.accountId, false));
     if (!adapter.resetPanelLogin) throw new ProvisioningError('This server’s panel emails customers their own login, so it cannot be shown here.', false);
     return adapter.resetPanelLogin(req);

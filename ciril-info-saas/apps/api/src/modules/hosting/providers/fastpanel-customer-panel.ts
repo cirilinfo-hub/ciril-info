@@ -109,26 +109,26 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     return out;
   }
 
-  async createDatabase(name: string): Promise<{ database: string; user: PanelSecret }> {
+  async createDatabase(name: string, chosen?: string): Promise<{ database: string; user: PanelSecret }> {
     const me = await this.me();
     const database = this.prefixed(me, name);
-    const user = { login: database, password: newPassword() };
+    const user = { login: database, password: chosen ?? newPassword() };
     const server = await this.mysqlServer();
     await this.call('POST', '/api/databases', { name: database, server_id: server, charset: 'utf8mb4', owner_id: me.id, user }, { secret: user.password });
     return { database, user };
   }
 
-  async addDatabaseUser(databaseId: number, login: string): Promise<PanelSecret> {
+  async addDatabaseUser(databaseId: number, login: string, chosen?: string): Promise<PanelSecret> {
     await this.ownDatabase(databaseId);
-    const user = { login: this.prefixed(await this.me(), login), password: newPassword() };
+    const user = { login: this.prefixed(await this.me(), login), password: chosen ?? newPassword() };
     // FASTPANEL takes the new user wrapped in "user"; flat fields are refused.
     await this.call('POST', `/api/databases/${databaseId}/users`, { user }, { secret: user.password });
     return user;
   }
 
-  async resetDatabaseUserPassword(userId: number): Promise<PanelSecret> {
+  async resetDatabaseUserPassword(userId: number, chosen?: string): Promise<PanelSecret> {
     const u = await this.ownDatabaseUser(userId);
-    const password = newPassword();
+    const password = chosen ?? newPassword();
     // Wrapped in "user": a flat {password} is answered with 200 but changes nothing.
     await this.call('PUT', `/api/databases/users/${u.id}`, { user: { password } }, { secret: password });
     return { login: u.login, password };
@@ -236,18 +236,18 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     await this.call('POST', '/api/email/domains', { name: this.opts.domain, ips: [{ ip }] });
   }
 
-  async createMailbox(login: string, quotaMb: number): Promise<PanelSecret> {
+  async createMailbox(login: string, quotaMb: number, chosen?: string): Promise<PanelSecret> {
     const domain = await this.mailDomain();
     if (!domain) throw refusal('Switch email on for this domain first.');
     const name = mailboxName(login);
-    const password = newPassword();
+    const password = chosen ?? newPassword();
     await this.call('POST', `/api/email/domains/${domain.id}/boxs`, { login: name, password, quota: quotaMb }, { secret: password });
     return { login: `${name}@${domain.name}`, password };
   }
 
-  async resetMailboxPassword(id: number): Promise<PanelSecret> {
+  async resetMailboxPassword(id: number, chosen?: string): Promise<PanelSecret> {
     const box = await this.ownMailbox(id);
-    const password = newPassword();
+    const password = chosen ?? newPassword();
     await this.call('PUT', `/api/mail/box/${box.id}`, { password }, { secret: password });
     return { login: box.address, password };
   }
@@ -398,10 +398,10 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     return [...ftp.map(view('ftp')), ...sftp.map(view('sftp'))];
   }
 
-  async createFtpAccount(kind: 'ftp' | 'sftp', name: string, folder: string): Promise<PanelSecret> {
+  async createFtpAccount(kind: 'ftp' | 'sftp', name: string, folder: string, chosen?: string): Promise<PanelSecret> {
     const me = await this.me();
     const login = this.prefixed(me, name);
-    const password = newPassword();
+    const password = chosen ?? newPassword();
     const home = this.abs(me, cleanPath(folder));
     if (kind === 'ftp') await this.call('POST', '/api/ftp/accounts', { name: login, password, home_dir: home }, { secret: password });
     // SFTP accounts must name the panel user they belong to.
@@ -409,9 +409,9 @@ export class FastpanelCustomerPanel implements CustomerPanel {
     return { login, password };
   }
 
-  async resetFtpPassword(kind: 'ftp' | 'sftp', id: number): Promise<PanelSecret> {
+  async resetFtpPassword(kind: 'ftp' | 'sftp', id: number, chosen?: string): Promise<PanelSecret> {
     const a = await this.ownFtp(kind, id);
-    const password = newPassword();
+    const password = chosen ?? newPassword();
     await this.call('PUT', `/api/${kind}/${a.id}/accounts`, { password }, { secret: password });
     return { login: a.login, password };
   }

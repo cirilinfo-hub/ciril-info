@@ -1,7 +1,8 @@
 import { COUNTRY_CODES, type CountryCode } from '../../common/geo/markets.js';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { Equals, IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { Equals, IsEmail, IsIn, IsObject, IsOptional, IsString, ValidateNested, Length, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { PostalAddressDto } from '../tenants/addresses.dto.js';
 import { PORTALS, type Portal } from './auth.types.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -10,13 +11,18 @@ export class RegisterDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(1, 80) firstName!: string;
   @ApiProperty() @Transform(trim) @IsString() @Length(1, 80) lastName!: string;
   @ApiProperty() @Transform(trim) @IsEmail({}, { message: 'Enter a valid email address.' }) @MaxLength(254) email!: string;
-  @ApiProperty({ minLength: 10 }) @IsString() @MinLength(10, { message: 'Use at least 10 characters.' }) @MaxLength(128) password!: string;
+  /** Not needed when signing up with Google. */
+  @ApiPropertyOptional({ minLength: 10 }) @ValidateIf((o: RegisterDto) => !o.googleToken) @IsString() @MinLength(10, { message: 'Use at least 10 characters.' }) @MaxLength(128) password?: string;
+  /** From "Continue with Google": proves the email address, which is then used instead of `email`. */
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(2048) googleToken?: string;
   @ApiProperty({ description: 'Business or organisation name' }) @Transform(trim) @IsString() @Length(2, 160) organisationName!: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^\+?[0-9 ()-]{6,24}$/, { message: 'Enter a valid phone number.' }) phone?: string;
   /** The code from a referral link, when the person came through one. An unknown code is ignored. */
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(32) referralCode?: string;
   /** Where the organisation is: IN, US, CA or AU (default IN). Sets the currency it is billed in. */
   @ApiPropertyOptional({ enum: COUNTRY_CODES, default: 'IN' }) @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
+  @ApiPropertyOptional({ type: PostalAddressDto, description: 'Billing address, in the chosen country.' })
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => PostalAddressDto) address?: PostalAddressDto;
   @ApiProperty({ description: 'Must be true: accepts the Terms and Privacy Policy' })
   @Equals(true, { message: 'Please accept the Terms and Privacy Policy.' })
   acceptTerms!: boolean;

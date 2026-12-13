@@ -1,23 +1,17 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { market, normalisePostal, regionName } from '../../common/geo/markets.js';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { market } from '../../common/geo/markets.js';
 import type { Tx } from '../../database/prisma-clients.js';
 import { TenantPrisma } from '../../database/prisma-clients.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
 import type { AddressDto, AddressPatchDto } from './addresses.dto.js';
+import { checkRegion } from './billing-address.js';
 
 const select = { id: true, label: true, line1: true, line2: true, city: true, state: true, stateCode: true, postalCode: true, country: true, isDefault: true } as const;
 
 /** The organisation's country, and a check of a state/province code and postal code against it. */
 async function checked(tx: Pick<Tx, 'customerAccount'>, tenantId: string, stateCode: string | undefined, postalCode: string | undefined) {
   const country = (await tx.customerAccount.findUnique({ where: { tenantId }, select: { country: true } }))?.country ?? 'IN';
-  const m = market(country);
-  const fields: { field: string; message: string }[] = [];
-  const state = stateCode !== undefined ? regionName(country, stateCode) : undefined;
-  if (stateCode !== undefined && !state) fields.push({ field: 'stateCode', message: `Choose a ${m.regionLabel.toLowerCase()} in ${m.name}.` });
-  const postal = postalCode !== undefined ? normalisePostal(country, postalCode) : undefined;
-  if (postal !== undefined && !m.postal.test(postal)) fields.push({ field: 'postalCode', message: `Enter ${m.postalHint}.` });
-  if (fields.length) throw new BadRequestException({ code: 'VALIDATION_FAILED', message: fields.map((f) => f.message).join(' '), details: fields });
-  return { country, state, postal };
+  return { country, ...checkRegion(country, stateCode, postalCode) };
 }
 
 /** Billing addresses of the caller's organisation, all in its own country. The default one is printed on invoices. */

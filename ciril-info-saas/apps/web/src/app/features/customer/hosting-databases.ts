@@ -7,13 +7,14 @@ import { Dialog } from '../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { HostingApi, type PanelDatabase, type PanelSecret } from './hosting.api';
+import { OwnPasswordField, PasswordDialog, ownPasswordControl } from './own-password';
 
 type Removing = { kind: 'database'; id: number; name: string } | { kind: 'user'; id: number; name: string };
 
-/** MySQL databases of one hosting account: make them, add users, new passwords, remove. Passwords are shown once. */
+/** MySQL databases of one hosting account: make them, add users, new passwords, remove. Generated passwords are shown once. */
 @Component({
   selector: 'ci-hosting-databases',
-  imports: [DecimalPipe, ReactiveFormsModule, Dialog, Field, Icon],
+  imports: [DecimalPipe, ReactiveFormsModule, Dialog, Field, Icon, OwnPasswordField, PasswordDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -36,7 +37,7 @@ type Removing = { kind: 'database'; id: number; name: string } | { kind: 'user';
       @if (canManage()) { <button type="button" class="cf-btn cf-btn-primary" (click)="openCreate()"><ci-icon name="plus" [size]="16" />New database</button> }
     </div>
     @if (notice(); as n) { <div class="cf-alert cf-alert-success" role="status"><ci-icon name="check-circle" /><span>{{ n }}</span></div> }
-    @if (error() && !creating() && !addingTo() && !removing(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
+    @if (error() && !creating() && !addingTo() && !removing() && !resetting(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
 
     <div class="cf-table-wrap">
       <table class="cf-table">
@@ -51,7 +52,7 @@ type Removing = { kind: 'database'; id: number; name: string } | { kind: 'user';
                     <li>
                       <code>{{ u.login }}</code>
                       @if (canManage()) {
-                        <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="resetPassword(u.id)" [attr.aria-label]="'New password for ' + u.login">New password</button>
+                        <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="openReset(u)" [attr.aria-label]="'New password for ' + u.login">New password</button>
                         @if (d.users.length > 1) {
                           <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="removing.set({ kind: 'user', id: u.id, name: u.login })" [attr.aria-label]="'Remove user ' + u.login">Remove</button>
                         }
@@ -76,12 +77,13 @@ type Removing = { kind: 'database'; id: number; name: string } | { kind: 'user';
     </div>
 
     @if (creating()) {
-      <ci-dialog heading="New database" description="A database and a user for it, with a new password." icon="database" size="md" [dismissable]="false" (closed)="creating.set(false)">
+      <ci-dialog heading="New database" description="A database and a user for it, with a password." icon="database" size="md" [dismissable]="false" (closed)="creating.set(false)">
         <form id="db-form" [formGroup]="form" (ngSubmit)="create()" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
           <ci-field label="Name" for="db-name" [control]="form.controls.name" [required]="true" errorLabel="up to 16 lower-case letters, digits or underscores" hint="Lower-case letters, digits and underscores. Your account's prefix is added in front.">
             <div class="prefix"><code>{{ prefix() }}</code><input id="db-name" class="cf-input" autocomplete="off" spellcheck="false" maxlength="16" formControlName="name" [attr.aria-describedby]="describedBy('db-name', form.controls.name, true)" /></div>
           </ci-field>
+          <ci-own-password inputId="db-password" [control]="form.controls.password" />
         </form>
         <ng-container actions>
           <button type="button" class="cf-btn cf-btn-secondary" (click)="creating.set(false)">Cancel</button>
@@ -91,18 +93,23 @@ type Removing = { kind: 'database'; id: number; name: string } | { kind: 'user';
     }
 
     @if (addingTo(); as d) {
-      <ci-dialog heading="Add a user" [description]="'Another login for ' + d.name + ', with a new password.'" icon="user" size="md" [dismissable]="false" (closed)="addingTo.set(null)">
+      <ci-dialog heading="Add a user" [description]="'Another login for ' + d.name + ', with a password.'" icon="user" size="md" [dismissable]="false" (closed)="addingTo.set(null)">
         <form id="dbu-form" [formGroup]="form" (ngSubmit)="addUser(d)" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
           <ci-field label="User name" for="dbu-name" [control]="form.controls.name" [required]="true" errorLabel="up to 16 lower-case letters, digits or underscores" hint="Lower-case letters, digits and underscores. Your account's prefix is added in front.">
             <div class="prefix"><code>{{ prefix() }}</code><input id="dbu-name" class="cf-input" autocomplete="off" spellcheck="false" maxlength="16" formControlName="name" [attr.aria-describedby]="describedBy('dbu-name', form.controls.name, true)" /></div>
           </ci-field>
+          <ci-own-password inputId="dbu-password" [control]="form.controls.password" />
         </form>
         <ng-container actions>
           <button type="button" class="cf-btn cf-btn-secondary" (click)="addingTo.set(null)">Cancel</button>
           <button type="submit" form="dbu-form" class="cf-btn cf-btn-primary" [disabled]="busy()">{{ busy() ? 'Adding…' : 'Add user' }}</button>
         </ng-container>
       </ci-dialog>
+    }
+
+    @if (resetting(); as u) {
+      <ci-password-dialog heading="New password" [description]="u.login + '. The current password stops working, so update your website with the new one.'" [busy]="busy()" [error]="error()" (save)="resetPassword(u.id, u.login, $event)" (closed)="resetting.set(null)" />
     }
 
     @if (removing(); as r) {
@@ -147,10 +154,11 @@ export class HostingDatabases implements OnInit {
   protected readonly creating = signal(false);
   protected readonly addingTo = signal<PanelDatabase | null>(null);
   protected readonly removing = signal<Removing | null>(null);
+  protected readonly resetting = signal<{ id: number; login: string } | null>(null);
   /** Held only while its dialog is open. */
   protected readonly secret = signal<(PanelSecret & { database?: string }) | null>(null);
   protected readonly copied = signal(false);
-  protected readonly form = inject(NonNullableFormBuilder).group({ name: ['', [Validators.required, Validators.pattern(/^[a-z0-9_]{1,16}$/)]] });
+  protected readonly form = inject(NonNullableFormBuilder).group({ name: ['', [Validators.required, Validators.pattern(/^[a-z0-9_]{1,16}$/)]], password: ownPasswordControl() });
 
   ngOnInit() {
     return this.load();
@@ -172,13 +180,13 @@ export class HostingDatabases implements OnInit {
 
   protected openCreate() {
     this.error.set(null);
-    this.form.reset({ name: '' });
+    this.form.reset({ name: '', password: '' });
     this.creating.set(true);
   }
 
   protected openAddUser(d: PanelDatabase) {
     this.error.set(null);
-    this.form.reset({ name: '' });
+    this.form.reset({ name: '', password: '' });
     this.addingTo.set(d);
   }
 
@@ -186,9 +194,12 @@ export class HostingDatabases implements OnInit {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     await this.act(async () => {
-      const r = await this.api.createDatabase(this.accountId(), this.form.controls.name.value.trim().toLowerCase());
+      const { name, password } = this.form.getRawValue();
+      const r = await this.api.createDatabase(this.accountId(), name.trim().toLowerCase(), password || undefined);
       this.creating.set(false);
-      this.show({ ...r.user, database: r.database });
+      // A password the customer typed is not shown back to them.
+      if (password) this.notice.set(`Database ${r.database} and user ${r.user.login} were created with your password.`);
+      else this.show({ ...r.user, database: r.database });
     });
   }
 
@@ -196,14 +207,26 @@ export class HostingDatabases implements OnInit {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     await this.act(async () => {
-      const r = await this.api.addDatabaseUser(this.accountId(), d.id, this.form.controls.name.value.trim().toLowerCase());
+      const { name, password } = this.form.getRawValue();
+      const r = await this.api.addDatabaseUser(this.accountId(), d.id, name.trim().toLowerCase(), password || undefined);
       this.addingTo.set(null);
-      this.show(r);
+      if (password) this.notice.set(`${r.login} was added with your password.`);
+      else this.show(r);
     });
   }
 
-  protected async resetPassword(userId: number) {
-    await this.act(async () => this.show(await this.api.resetDatabasePassword(this.accountId(), userId)));
+  protected openReset(u: { id: number; login: string }) {
+    this.error.set(null);
+    this.resetting.set(u);
+  }
+
+  protected async resetPassword(userId: number, login: string, password?: string) {
+    await this.act(async () => {
+      const s = await this.api.resetDatabasePassword(this.accountId(), userId, password);
+      this.resetting.set(null);
+      if (password) this.notice.set(`The password for ${login} was changed.`);
+      else this.show(s);
+    });
   }
 
   protected async remove(r: Removing) {

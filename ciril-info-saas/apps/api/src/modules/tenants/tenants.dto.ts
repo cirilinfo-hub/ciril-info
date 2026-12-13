@@ -1,9 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Length, Matches, MaxLength, MinLength, ValidateNested, IsObject } from 'class-validator';
 import { ListQueryDto } from '../../common/http/pagination.js';
 import { ASSIGNABLE_TENANT_ROLES, type AssignableTenantRole } from './tenant-roles.js';
 import { COUNTRY_CODES, type CountryCode } from '../../common/geo/markets.js';
+import { PostalAddressDto } from './addresses.dto.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const emptyToNull = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
@@ -65,6 +66,8 @@ export class AdminCreateTenantDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(2, 160) name!: string;
   @ApiPropertyOptional({ enum: COUNTRY_CODES, default: 'IN' }) @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
   @ApiProperty({ type: OwnerDto }) @ValidateNested() @Type(() => OwnerDto) owner!: OwnerDto;
+  @ApiPropertyOptional({ type: PostalAddressDto, description: 'Billing address, in the chosen country.' })
+  @IsOptional() @IsObject() @ValidateNested() @Type(() => PostalAddressDto) address?: PostalAddressDto;
   @ApiPropertyOptional() @IsOptional() @Transform(emptyToNull) @Matches(/^\+?[0-9 ()-]{6,24}$/) phone?: string | null;
 }
 

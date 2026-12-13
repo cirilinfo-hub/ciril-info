@@ -105,6 +105,9 @@ export const envSchema = z
      * when the live key goes in (a live key is refused while this is on, so the two cannot be mixed up silently).
      */
     RAZORPAY_TEST_KEYS_IN_PRODUCTION: bool,
+    /** "Continue with Google" for customers: an OAuth client from Google Cloud. Set both to switch it on. In the server's .env only. */
+    GOOGLE_CLIENT_ID: z.string().trim().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().trim().default(''),
     /** Stripe, alongside the main provider, for international cards. Set the secret key to switch it on. In the server's .env only. */
     STRIPE_SECRET_KEY: z.string().trim().default(''),
     /** The signing secret of the Stripe webhook endpoint (whsec_...). */
@@ -180,6 +183,9 @@ export const envSchema = z
     THROTTLE_DISABLED: bool,
   })
   .superRefine((env, ctx) => {
+    if (Boolean(env.GOOGLE_CLIENT_ID) !== Boolean(env.GOOGLE_CLIENT_SECRET)) {
+      ctx.addIssue({ code: 'custom', path: [env.GOOGLE_CLIENT_ID ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'], message: 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together' });
+    }
     if (env.PAYMENT_PROVIDER === 'razorpay') {
       for (const key of ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET'] as const) {
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: 'required when PAYMENT_PROVIDER=razorpay' });

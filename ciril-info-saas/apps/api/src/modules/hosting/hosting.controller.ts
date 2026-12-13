@@ -9,7 +9,7 @@ import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js
 import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
 import { AdminHostingMoveService } from './admin-hosting-move.service.js';
 import { AdminHostingService } from './admin-hosting.service.js';
-import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateFtpAccountDto, CreateMailboxDto, FTP_KINDS, MoveHostingDto, PanelDeleteFilesDto, PanelFileContentDto, PanelNameDto, PanelNewFolderDto, PanelPathQuery, PanelRenameDto, PhpSettingsDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
+import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateFtpAccountDto, CreateMailboxDto, FTP_KINDS, MoveHostingDto, PanelDeleteFilesDto, PanelFileContentDto, PanelDatabaseDto, PanelNewFolderDto, PanelPasswordDto, PanelPathQuery, PanelRenameDto, PhpSettingsDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
 import { HostingPanelService } from './hosting-panel.service.js';
 import { HostingService } from './hosting.service.js';
 
@@ -45,7 +45,7 @@ export class HostingController {
   /** A new control panel password, shown once (FASTPANEL). Never cached; a few per hour at most. */
   @Post(':id/panel-login') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 3_600_000 } }) @RequireTenant('services:manage')
   @Header('Cache-Control', 'no-store')
-  panelLogin(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.svc.panelLogin(ctx, id, meta); }
+  panelLogin(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelPasswordDto, @ReqMeta() meta: RequestMeta) { return this.svc.panelLogin(ctx, id, meta, dto.password); }
 
   /** The account at a glance, read live from its server: website, PHP, disk space and what the plan allows. */
   @Get(':id/panel') @Throttle({ default: { limit: 60, ttl: 60_000 } }) @RequireTenant('services:read')
@@ -57,19 +57,19 @@ export class HostingController {
 
   /** Makes a database and its first user. The password is shown once and never stored. */
   @Post(':id/panel/databases') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  createDatabase(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelNameDto, @ReqMeta() meta: RequestMeta) { return this.panel.createDatabase(ctx, id, dto.name, meta); }
+  createDatabase(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: PanelDatabaseDto, @ReqMeta() meta: RequestMeta) { return this.panel.createDatabase(ctx, id, dto.name, meta, dto.password); }
 
   @Post(':id/panel/databases/:databaseId/users') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  addDatabaseUser(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('databaseId', int) databaseId: number, @Body() dto: PanelNameDto, @ReqMeta() meta: RequestMeta) {
-    return this.panel.addDatabaseUser(ctx, id, databaseId, dto.name, meta);
+  addDatabaseUser(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('databaseId', int) databaseId: number, @Body() dto: PanelDatabaseDto, @ReqMeta() meta: RequestMeta) {
+    return this.panel.addDatabaseUser(ctx, id, databaseId, dto.name, meta, dto.password);
   }
 
   @Delete(':id/panel/databases/:databaseId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
   deleteDatabase(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('databaseId', int) databaseId: number, @ReqMeta() meta: RequestMeta) { return this.panel.deleteDatabase(ctx, id, databaseId, meta); }
 
   @Post(':id/panel/database-users/:userId/password') @HttpCode(200) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  resetDatabasePassword(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('userId', int) userId: number, @ReqMeta() meta: RequestMeta) {
-    return this.panel.resetDatabaseUserPassword(ctx, id, userId, meta);
+  resetDatabasePassword(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('userId', int) userId: number, @Body() dto: PanelPasswordDto, @ReqMeta() meta: RequestMeta) {
+    return this.panel.resetDatabaseUserPassword(ctx, id, userId, meta, dto.password);
   }
 
   @Delete(':id/panel/database-users/:userId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
@@ -93,7 +93,7 @@ export class HostingController {
 
   /** Makes an email account. Its password is shown once and never stored. */
   @Post(':id/panel/mailboxes') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  createMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: CreateMailboxDto, @ReqMeta() meta: RequestMeta) { return this.panel.createMailbox(ctx, id, dto.login, dto.quotaMb, meta); }
+  createMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: CreateMailboxDto, @ReqMeta() meta: RequestMeta) { return this.panel.createMailbox(ctx, id, dto.login, dto.quotaMb, meta, dto.password); }
 
   @Put(':id/panel/mailboxes/:mailboxId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
   updateMailbox(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @Body() dto: UpdateMailboxDto, @ReqMeta() meta: RequestMeta) {
@@ -101,8 +101,8 @@ export class HostingController {
   }
 
   @Post(':id/panel/mailboxes/:mailboxId/password') @HttpCode(200) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  resetMailboxPassword(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @ReqMeta() meta: RequestMeta) {
-    return this.panel.resetMailboxPassword(ctx, id, mailboxId, meta);
+  resetMailboxPassword(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('mailboxId', int) mailboxId: number, @Body() dto: PanelPasswordDto, @ReqMeta() meta: RequestMeta) {
+    return this.panel.resetMailboxPassword(ctx, id, mailboxId, meta, dto.password);
   }
 
   @Delete(':id/panel/mailboxes/:mailboxId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')
@@ -152,11 +152,11 @@ export class HostingController {
   ftpAccounts(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.panel.ftpAccounts(ctx, id); }
 
   @Post(':id/panel/ftp') @HttpCode(201) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  createFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: CreateFtpAccountDto, @ReqMeta() meta: RequestMeta) { return this.panel.createFtpAccount(ctx, id, dto.kind, dto.name, dto.folder, meta); }
+  createFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Body() dto: CreateFtpAccountDto, @ReqMeta() meta: RequestMeta) { return this.panel.createFtpAccount(ctx, id, dto.kind, dto.name, dto.folder, meta, dto.password); }
 
   @Post(':id/panel/ftp/:kind/:ftpId/password') @HttpCode(200) @Throttle(PANEL_WRITE) @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
-  resetFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('kind') kind: string, @Param('ftpId', int) ftpId: number, @ReqMeta() meta: RequestMeta) {
-    return this.panel.resetFtpPassword(ctx, id, ftpKind(kind), ftpId, meta);
+  resetFtp(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string, @Param('kind') kind: string, @Param('ftpId', int) ftpId: number, @Body() dto: PanelPasswordDto, @ReqMeta() meta: RequestMeta) {
+    return this.panel.resetFtpPassword(ctx, id, ftpKind(kind), ftpId, meta, dto.password);
   }
 
   @Delete(':id/panel/ftp/:kind/:ftpId') @HttpCode(204) @Throttle(PANEL_WRITE) @RequireTenant('services:manage')

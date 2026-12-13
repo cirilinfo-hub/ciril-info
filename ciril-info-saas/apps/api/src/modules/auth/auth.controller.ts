@@ -1,7 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Post, Query, Req, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { Request, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
+import { ConfigService } from '@nestjs/config';
+import { randomToken } from '../../common/security/crypto.js';
+import type { Env } from '../../config/env.js';
+import { GoogleOAuth } from './google-oauth.js';
+import { TokenService } from './token.service.js';
 import type { AuthUser, RequestMeta, TenantContext } from './auth.types.js';
 import {
   ChangePasswordDto,
@@ -34,6 +39,7 @@ function requireCsrfHeader(req: Request) {
 }
 
 const accepted = { status: 'ACCEPTED' } as const;
+const GOOGLE_COOKIE = 'ci_google';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -43,7 +49,17 @@ export class AuthController {
     private readonly sessions: SessionService,
     private readonly assistantTokens: AssistantTokenService,
     private readonly db: PlatformPrisma,
-  ) {}
+    private readonly google: GoogleOAuth,
+    private readonly tokens: TokenService,
+    config: ConfigService<Env, true>,
+  ) {
+    this.portalUrl = config.get('CUSTOMER_PORTAL_URL', { infer: true }).replace(/\/$/, '');
+    // Lax, not Strict: it has to come back with the browser when Google sends it here.
+    this.googleCookie = { httpOnly: true, sameSite: 'lax', secure: config.get('API_URL', { infer: true }).startsWith('https://'), path: '/api/v1/auth/google' };
+  }
+
+  private readonly portalUrl: string;
+  private readonly googleCookie: CookieOptions;
 
   private respond(res: Response, r: LoginResult) {
     if (r.status === 'MFA_REQUIRED') return r;
@@ -57,8 +73,57 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: 'Create a customer account and organisation; sends a verification email' })
   async register(@Body() dto: RegisterDto, @ReqMeta() meta: RequestMeta) {
-    await this.auth.register(dto, meta);
+    if ((await this.auth.register(dto, meta)) === 'CREATED') return { status: 'CREATED', message: 'Your account is ready.' };
     return { ...accepted, message: 'Check your email to verify your address and finish signing up.' };
+  }
+
+  /** Which extra ways of signing in are switched on. */
+  @Public()
+  @Get('providers')
+  providers() {
+    return { google: this.google.enabled };
+  }
+
+  @Public()
+  @Get('google/start')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Sends the browser to Google; it comes back to google/callback' })
+  googleStart(@Query('returnUrl') returnUrl: unknown, @Res() res: Response) {
+    if (!this.google.enabled) throw new NotFoundException({ code: 'GOOGLE_OFF', message: 'Signing in with Google is not available.' });
+    const state = randomToken();
+    const nonce = randomToken();
+    res.cookie(GOOGLE_COOKIE, this.tokens.signGoogle('gstate', { state, nonce, returnUrl: typeof returnUrl === 'string' ? returnUrl : '' }), { ...this.googleCookie, maxAge: 600_000 });
+    res.redirect(this.google.authorizeUrl(state, nonce));
+  }
+
+  /** Always answers with a redirect into the customer portal; anything sensitive travels after "#", which is not sent to servers. */
+  @Public()
+  @Get('google/callback')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async googleCallback(@Query('code') code: unknown, @Query('state') state: unknown, @Query('error') error: unknown, @Req() req: Request, @ReqMeta() meta: RequestMeta, @Res() res: Response) {
+    const cookie = (req.cookies as Record<string, string | undefined>)[GOOGLE_COOKIE];
+    res.clearCookie(GOOGLE_COOKIE, this.googleCookie);
+    res.setHeader('Cache-Control', 'no-store');
+    const login = `${this.portalUrl}/login`;
+    const started = cookie ? this.tokens.verifyGoogle<{ state: string; nonce: string; returnUrl: string }>('gstate', cookie) : null;
+    if (typeof error === 'string') return res.redirect(`${login}?google=cancelled`);
+    if (!this.google.enabled || !started || started.state !== state || typeof code !== 'string') return res.redirect(`${login}?google=failed`);
+    const who = await this.google.identify(code, started.nonce);
+    if (!who) return res.redirect(`${login}?google=failed`);
+
+    const outcome = await this.auth.googleSignIn(who, meta);
+    if ('refused' in outcome) return res.redirect(`${login}?google=${outcome.refused}`);
+    if ('signup' in outcome) return res.redirect(`${this.portalUrl}/register#google=${outcome.signup}`);
+    const r = outcome.result;
+    if (r.status === 'MFA_REQUIRED') return res.redirect(`${login}#mfa=${r.mfaToken}`);
+    this.sessions.setCookie(res, r.portal, r.refreshToken);
+    return res.redirect(this.safeReturn(started.returnUrl));
+  }
+
+  /** A path inside the customer portal's own site, never another website. */
+  private safeReturn(returnUrl: string) {
+    if (!/^\/(?![\/\\])[^\\]*$/.test(returnUrl)) return this.portalUrl;
+    return new URL(returnUrl, this.portalUrl).href;
   }
 
   @Public()

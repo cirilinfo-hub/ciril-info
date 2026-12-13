@@ -43,7 +43,7 @@ export interface PanelDatabase {
   users: { id: number; login: string }[];
 }
 
-/** A login made here, shown to the customer once. */
+/** A login and the password just set for it, returned to the customer once. */
 export interface PanelSecret {
   login: string;
   password: string;
@@ -133,9 +133,9 @@ export interface CustomerPanel {
 
   databases(): Promise<PanelDatabase[]>;
   /** `name` is the customer's part; the panel adds the account's prefix. Makes a first user with a new password. */
-  createDatabase(name: string): Promise<{ database: string; user: PanelSecret }>;
-  addDatabaseUser(databaseId: number, login: string): Promise<PanelSecret>;
-  resetDatabaseUserPassword(userId: number): Promise<PanelSecret>;
+  createDatabase(name: string, password?: string): Promise<{ database: string; user: PanelSecret }>;
+  addDatabaseUser(databaseId: number, login: string, password?: string): Promise<PanelSecret>;
+  resetDatabaseUserPassword(userId: number, password?: string): Promise<PanelSecret>;
   deleteDatabase(databaseId: number): Promise<void>;
   deleteDatabaseUser(userId: number): Promise<void>;
 
@@ -147,8 +147,8 @@ export interface CustomerPanel {
   email(): Promise<PanelEmail>;
   /** Switches email on for the account's domain (harmless when it is on). */
   enableEmail(): Promise<void>;
-  createMailbox(login: string, quotaMb: number): Promise<PanelSecret>;
-  resetMailboxPassword(id: number): Promise<PanelSecret>;
+  createMailbox(login: string, quotaMb: number, password?: string): Promise<PanelSecret>;
+  resetMailboxPassword(id: number, password?: string): Promise<PanelSecret>;
   updateMailbox(id: number, change: MailboxChange): Promise<void>;
   deleteMailbox(id: number): Promise<void>;
 
@@ -163,8 +163,8 @@ export interface CustomerPanel {
 
   ftpAccounts(): Promise<PanelFtpAccount[]>;
   /** `name` is the customer's part; the account's prefix is added. The folder is inside the home folder. */
-  createFtpAccount(kind: 'ftp' | 'sftp', name: string, folder: string): Promise<PanelSecret>;
-  resetFtpPassword(kind: 'ftp' | 'sftp', id: number): Promise<PanelSecret>;
+  createFtpAccount(kind: 'ftp' | 'sftp', name: string, folder: string, password?: string): Promise<PanelSecret>;
+  resetFtpPassword(kind: 'ftp' | 'sftp', id: number, password?: string): Promise<PanelSecret>;
   deleteFtpAccount(kind: 'ftp' | 'sftp', id: number): Promise<void>;
 
   php(): Promise<PanelPhp>;

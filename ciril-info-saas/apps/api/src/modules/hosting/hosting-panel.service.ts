@@ -31,23 +31,23 @@ export class HostingPanelService {
     return this.run(ctx, id, (p) => p.overview());
   }
 
-  // ─── Databases: new passwords are made here and shown once; they are never stored or logged. ───
+  // ─── Databases: a password is the customer's own or a new random one; either way it is never stored or logged. ───
 
   databases(ctx: TenantContext, id: string) {
     return this.run(ctx, id, (p) => p.databases());
   }
-  async createDatabase(ctx: TenantContext, id: string, name: string, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.createDatabase(name), true);
+  async createDatabase(ctx: TenantContext, id: string, name: string, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.createDatabase(name, password), true);
     await this.audit(ctx, id, 'hosting.database_created', { database: r.database }, meta);
     return r;
   }
-  async addDatabaseUser(ctx: TenantContext, id: string, databaseId: number, name: string, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.addDatabaseUser(databaseId, name), true);
+  async addDatabaseUser(ctx: TenantContext, id: string, databaseId: number, name: string, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.addDatabaseUser(databaseId, name, password), true);
     await this.audit(ctx, id, 'hosting.database_user_created', { databaseId, login: r.login }, meta);
     return r;
   }
-  async resetDatabaseUserPassword(ctx: TenantContext, id: string, userId: number, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.resetDatabaseUserPassword(userId), true);
+  async resetDatabaseUserPassword(ctx: TenantContext, id: string, userId: number, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.resetDatabaseUserPassword(userId, password), true);
     await this.audit(ctx, id, 'hosting.database_password_reset', { login: r.login }, meta);
     return r;
   }
@@ -83,13 +83,13 @@ export class HostingPanelService {
     await this.run(ctx, id, (p) => p.enableEmail(), true);
     await this.audit(ctx, id, 'hosting.email_enabled', {}, meta);
   }
-  async createMailbox(ctx: TenantContext, id: string, login: string, quotaMb: number, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.createMailbox(login, quotaMb), true);
+  async createMailbox(ctx: TenantContext, id: string, login: string, quotaMb: number, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.createMailbox(login, quotaMb, password), true);
     await this.audit(ctx, id, 'hosting.mailbox_created', { address: r.login, quotaMb }, meta);
     return r;
   }
-  async resetMailboxPassword(ctx: TenantContext, id: string, mailboxId: number, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.resetMailboxPassword(mailboxId), true);
+  async resetMailboxPassword(ctx: TenantContext, id: string, mailboxId: number, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.resetMailboxPassword(mailboxId, password), true);
     await this.audit(ctx, id, 'hosting.mailbox_password_reset', { address: r.login }, meta);
     return r;
   }
@@ -139,13 +139,13 @@ export class HostingPanelService {
   ftpAccounts(ctx: TenantContext, id: string) {
     return this.run(ctx, id, (p) => p.ftpAccounts());
   }
-  async createFtpAccount(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', name: string, folder: string, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.createFtpAccount(kind, name, folder), true);
+  async createFtpAccount(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', name: string, folder: string, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.createFtpAccount(kind, name, folder, password), true);
     await this.audit(ctx, id, 'hosting.ftp_created', { kind, login: r.login, folder }, meta);
     return r;
   }
-  async resetFtpPassword(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', ftpId: number, meta: RequestMeta) {
-    const r = await this.run(ctx, id, (p) => p.resetFtpPassword(kind, ftpId), true);
+  async resetFtpPassword(ctx: TenantContext, id: string, kind: 'ftp' | 'sftp', ftpId: number, meta: RequestMeta, password?: string) {
+    const r = await this.run(ctx, id, (p) => p.resetFtpPassword(kind, ftpId, password), true);
     await this.audit(ctx, id, 'hosting.ftp_password_reset', { kind, login: r.login }, meta);
     return r;
   }

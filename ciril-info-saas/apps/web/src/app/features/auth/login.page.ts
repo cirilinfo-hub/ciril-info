@@ -6,13 +6,15 @@ import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Field, describedBy } from '../../design-system/forms/field';
+import { Password } from '../../design-system/forms/password';
 import { Icon } from '../../design-system/icon/icon';
 import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
+import { GoogleButton, googleMessage } from './google';
 import { DOMAIN_NAME } from './register.page';
 
 @Component({
   selector: 'ci-login-page',
-  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon],
+  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon, Password, GoogleButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -42,6 +44,7 @@ import { DOMAIN_NAME } from './register.page';
       }
 
       @if (!mfaToken()) {
+        @if (auth.portal === 'customer') { <ci-google-button [returnUrl]="returnUrl" /> }
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <ci-field label="Email address" for="email" [control]="form.controls.email">
             <input id="email" class="cf-input" type="email" autocomplete="username" formControlName="email"
@@ -49,9 +52,11 @@ import { DOMAIN_NAME } from './register.page';
               [attr.aria-describedby]="describedBy('email', form.controls.email)" />
           </ci-field>
           <ci-field label="Password" for="password" [control]="form.controls.password">
-            <input id="password" class="cf-input" type="password" autocomplete="current-password" formControlName="password"
-              [attr.aria-invalid]="form.controls.password.invalid && form.controls.password.touched"
-              [attr.aria-describedby]="describedBy('password', form.controls.password)" />
+            <ci-password>
+              <input id="password" class="cf-input" type="password" autocomplete="current-password" formControlName="password"
+                [attr.aria-invalid]="form.controls.password.invalid && form.controls.password.touched"
+                [attr.aria-describedby]="describedBy('password', form.controls.password)" />
+            </ci-password>
           </ci-field>
           <div class="row">
             <a [routerLink]="auth.link('/forgot-password')">Forgot password?</a>
@@ -94,6 +99,7 @@ export class LoginPage {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly codeInput = viewChild<ElementRef<HTMLInputElement>>('codeInput');
   protected readonly describedBy = describedBy;
+  protected readonly returnUrl = this.route.snapshot.queryParamMap.get('returnUrl') ?? undefined;
   /** Someone sent here to register a domain who has no account yet: sign-up keeps the domain for after they verify. */
   protected readonly signupQuery = (() => {
     const ret = this.route.snapshot.queryParamMap.get('returnUrl');
@@ -110,9 +116,10 @@ export class LoginPage {
   protected readonly mfaForm = this.fb.group({ code: [''], recovery: [''] });
 
   protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = signal<string | null>(googleMessage(this.route.snapshot.queryParamMap.get('google')));
   protected readonly unverified = signal(false);
-  protected readonly mfaToken = signal<string | null>(null);
+  // Back from Google for an account with two-step verification: the code is all that is left to enter.
+  protected readonly mfaToken = signal<string | null>(this.route.snapshot.fragment?.startsWith('mfa=') ? this.route.snapshot.fragment.slice(4) : null);
   protected readonly useRecovery = signal(false);
   protected readonly notice = signal<string | null>(
     this.route.snapshot.queryParamMap.get('reason') === 'expired' ? 'Your session ended. Please sign in again.' : null,
