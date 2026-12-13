@@ -42,6 +42,20 @@ export class TokenService {
     });
   }
 
+  /** The short-lived notes "Continue with Google" carries through the browser: its state cookie, and a new person's details. */
+  signGoogle(typ: 'gstate' | 'gsignup', data: object): string {
+    return this.jwt.sign({ ...data, typ }, { expiresIn: typ === 'gstate' ? 600 : 900, issuer: ISSUER, algorithm: 'HS256' });
+  }
+
+  verifyGoogle<T>(typ: 'gstate' | 'gsignup', token: string): T | null {
+    try {
+      const c = this.jwt.verify<T & { typ: string }>(token, { issuer: ISSUER, algorithms: ['HS256'] });
+      return c.typ === typ ? c : null;
+    } catch {
+      return null;
+    }
+  }
+
   verifyMfaChallenge(token: string): MfaChallengeClaims | null {
     try {
       const c = this.jwt.verify<MfaChallengeClaims>(token, { issuer: ISSUER, algorithms: ['HS256'] });

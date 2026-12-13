@@ -127,9 +127,9 @@ export class FastpanelHostingProvider implements HostingProvider {
     await this.call('DELETE', `/api/users/${user.id}`, undefined, undefined, undefined, true);
   }
 
-  async resetPanelLogin(req: { panelUsername: string; domain: string }): Promise<PanelLogin> {
+  async resetPanelLogin(req: { panelUsername: string; domain: string; password?: string }): Promise<PanelLogin> {
     const user = await this.customer(req.panelUsername);
-    const password = newPassword();
+    const password = req.password ?? newPassword();
     await this.call('PUT', `/api/users/${user.id}`, { password }, password);
     return { url: `https://${this.cfg.host}:${this.cfg.port}/`, username: user.username, password };
   }

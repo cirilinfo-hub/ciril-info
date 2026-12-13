@@ -300,6 +300,8 @@ model User {
   id                String     @id @default(uuid()) @db.Uuid
   email             String     @db.Citext
   passwordHash      String?    @map("password_hash")
+  /// The Google account that may sign in as this customer ("Continue with Google").
+  googleSub         String?    @unique @map("google_sub") @db.VarChar(64)
   firstName         String     @map("first_name") @db.VarChar(80)
   lastName          String     @map("last_name") @db.VarChar(80)
   phone             String?    @db.VarChar(32)

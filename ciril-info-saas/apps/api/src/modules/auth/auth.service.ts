@@ -23,6 +23,9 @@ import type { AuthUser, Portal, RequestMeta } from './auth.types.js';
 import { PasswordService } from './password.service.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
+import type { PostalAddressDto } from '../tenants/addresses.dto.js';
+import { newBillingAddress } from '../tenants/billing-address.js';
+import type { GoogleIdentity } from './google-oauth.js';
 
 export const SECRET_BOX = Symbol('SECRET_BOX');
 
@@ -71,12 +74,20 @@ export class AuthService {
    * email instead — so the endpoint cannot be used to discover accounts.
    */
   async register(
-    input: { firstName: string; lastName: string; email: string; password: string; organisationName: string; phone?: string; country?: CountryCode; referralCode?: string },
+    input: { firstName: string; lastName: string; email: string; password?: string; googleToken?: string; organisationName: string; phone?: string; country?: CountryCode; referralCode?: string; address?: PostalAddressDto },
     meta: RequestMeta,
-  ): Promise<void> {
-    const email = input.email.trim().toLowerCase();
-    const check = this.passwords.check(input.password, { email });
-    if (!check.ok) throw new BadRequestException({ code: 'WEAK_PASSWORD', message: check.reason });
+  ): Promise<'ACCEPTED' | 'CREATED'> {
+    // Signing up with Google: Google has vouched for the address, so there is no password and nothing to verify by email.
+    const google = input.googleToken ? this.tokens.verifyGoogle<GoogleIdentity>('gsignup', input.googleToken) : null;
+    if (input.googleToken && !google) throw new BadRequestException({ code: 'GOOGLE_EXPIRED', message: 'That Google sign-up expired. Please choose "Continue with Google" again.' });
+    const email = google?.email ?? input.email.trim().toLowerCase();
+    if (!google) {
+      const check = this.passwords.check(input.password!, { email });
+      if (!check.ok) throw new BadRequestException({ code: 'WEAK_PASSWORD', message: check.reason });
+    }
+
+    // Checked before looking the email up, so a wrong address is answered the same way whether or not it has an account.
+    const address = input.address ? newBillingAddress(input.country ?? 'IN', input.address) : null;
 
     const existing = await this.db.user.findUnique({ where: { email }, select: { id: true, firstName: true } });
     if (existing) {
@@ -86,10 +97,10 @@ export class AuthService {
         data: { firstName: existing.firstName, loginLink: `${this.urls.customer}/login`, resetLink: `${this.urls.customer}/forgot-password` },
       });
       await this.audit.record({ action: 'auth.register_existing_email', actorId: existing.id, meta });
-      return;
+      return google ? 'CREATED' : 'ACCEPTED';
     }
 
-    const passwordHash = await this.passwords.hash(input.password);
+    const passwordHash = google ? null : await this.passwords.hash(input.password!);
     const ownerRole = await this.db.role.findUniqueOrThrow({ where: { key: 'TENANT_OWNER' }, select: { id: true } });
     const verifyToken = randomToken();
 
@@ -104,6 +115,7 @@ export class AuthService {
               phone: input.phone?.trim() || null,
               passwordHash,
               passwordChangedAt: new Date(),
+              ...(google ? { googleSub: google.sub, emailVerifiedAt: new Date() } : {}),
             },
           });
           const tenant = await tx.tenant.create({
@@ -112,6 +124,7 @@ export class AuthService {
               slug: `${slugify(input.organisationName)}-${randomToken(3).toLowerCase().replace(/[^a-z0-9]/g, '')}`,
               status: 'ACTIVE',
               memberships: { create: { userId: user.id, roleId: ownerRole.id } },
+              ...(address ? { addresses: { create: address } } : {}),
               customerAccount: {
                 create: {
                   accountNo: `CI-${randomInt(100_000, 1_000_000)}`,
@@ -128,22 +141,24 @@ export class AuthService {
             ? await tx.tenant.findFirst({ where: { referralCode: input.referralCode.trim().toUpperCase(), status: 'ACTIVE' }, select: { id: true } })
             : null;
           if (referrer) await tx.referral.create({ data: { referrerTenantId: referrer.id, referredTenantId: tenant.id } });
-          await tx.userToken.create({
-            data: { userId: user.id, purpose: 'EMAIL_VERIFY', tokenHash: sha256Hex(verifyToken), expiresAt: hoursFromNow(VERIFY_TTL_H) },
-          });
-          await this.mail.enqueue(
-            { template: 'verify-email', to: email, data: { firstName: user.firstName, link: `${this.urls.customer}/verify-email?token=${verifyToken}` } },
-            tx,
-          );
+          if (!google) {
+            await tx.userToken.create({
+              data: { userId: user.id, purpose: 'EMAIL_VERIFY', tokenHash: sha256Hex(verifyToken), expiresAt: hoursFromNow(VERIFY_TTL_H) },
+            });
+            await this.mail.enqueue(
+              { template: 'verify-email', to: email, data: { firstName: user.firstName, link: `${this.urls.customer}/verify-email?token=${verifyToken}` } },
+              tx,
+            );
+          }
           await this.audit.record({ action: 'auth.register', actorId: user.id, tenantId: tenant.id, entityType: 'tenant', entityId: tenant.id, meta }, tx);
         });
-        return;
+        return google ? 'CREATED' : 'ACCEPTED';
       } catch (err) {
         // Retry only on a collision of the random account number / slug.
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
           // The column name, or a list of them, depending on the database driver.
           const target = JSON.stringify((err.meta as { target?: unknown } | undefined)?.target ?? '');
-          if (target.includes('email')) return; // concurrent registration of the same email
+          if (target.includes('email')) return google ? 'CREATED' : 'ACCEPTED'; // concurrent registration of the same email
           continue;
         }
         throw err;
@@ -225,6 +240,44 @@ export class AuthService {
       return { status: 'MFA_REQUIRED', mfaToken: this.tokens.signMfaChallenge(user.id, portal) };
     }
     return this.startSession(user.id, portal, false, meta, !user.passwordChangedAt);
+  }
+
+  /**
+   * "Continue with Google", for customers only. A linked account signs straight in. An existing account is linked only
+   * when Google runs the mailbox; if that account had never verified the address, whoever set its password may not own
+   * it, so the password is removed. An unknown person is sent on to finish signing up.
+   */
+  async googleSignIn(who: GoogleIdentity, meta: RequestMeta): Promise<{ result: LoginResult } | { signup: string } | { refused: 'use_password' | 'email_unverified' | 'disabled' }> {
+    if (!who.emailVerified) return { refused: 'email_unverified' };
+    const select = {
+      id: true, status: true, passwordHash: true, emailVerifiedAt: true, passwordChangedAt: true, platformRoleId: true, mfaEnabled: true, googleSub: true,
+      memberships: { where: { status: 'ACTIVE' as const }, select: { id: true }, take: 1 },
+    };
+    const linked = await this.db.user.findUnique({ where: { googleSub: who.sub }, select });
+    const user = linked ?? (await this.db.user.findUnique({ where: { email: who.email }, select }));
+    if (!user) return { signup: this.tokens.signGoogle('gsignup', who) };
+
+    // Staff use their password and two-step code.
+    if (user.platformRoleId || (!linked && !who.authoritative)) return { refused: 'use_password' };
+    if (user.status !== 'ACTIVE' || user.memberships.length === 0) return { refused: 'disabled' };
+
+    if (!linked) {
+      const unproven = !user.emailVerifiedAt;
+      await this.db.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { googleSub: who.sub, ...(unproven ? { emailVerifiedAt: new Date(), passwordHash: null, passwordChangedAt: new Date() } : {}) },
+        });
+        if (unproven) {
+          await tx.userSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'google_linked' } });
+          await tx.userToken.deleteMany({ where: { userId: user.id } });
+        }
+        await this.audit.record({ action: 'auth.google_linked', actorId: user.id, metadata: { passwordRemoved: unproven }, meta }, tx);
+      });
+    }
+
+    if (user.mfaEnabled) return { result: { status: 'MFA_REQUIRED', mfaToken: this.tokens.signMfaChallenge(user.id, 'customer') } };
+    return { result: await this.startSession(user.id, 'customer', false, meta, linked !== null && !user.passwordChangedAt) };
   }
 
   async completeMfaLogin(mfaToken: string, code: string | undefined, recoveryCode: string | undefined, meta: RequestMeta): Promise<LoginResult> {

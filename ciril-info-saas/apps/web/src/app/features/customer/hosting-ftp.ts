@@ -6,11 +6,12 @@ import { Dialog } from '../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { HostingApi, type PanelFtpAccount, type PanelSecret } from './hosting.api';
+import { OwnPasswordField, PasswordDialog, ownPasswordControl } from './own-password';
 
-/** FTP and SFTP logins for moving files with an app such as FileZilla. Passwords are shown once. */
+/** FTP and SFTP logins for moving files with an app such as FileZilla. Generated passwords are shown once. */
 @Component({
   selector: 'ci-hosting-ftp',
-  imports: [ReactiveFormsModule, Dialog, Field, Icon],
+  imports: [ReactiveFormsModule, Dialog, Field, Icon, OwnPasswordField, PasswordDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -31,7 +32,7 @@ import { HostingApi, type PanelFtpAccount, type PanelSecret } from './hosting.ap
       @if (canManage()) { <button type="button" class="cf-btn cf-btn-primary" (click)="openCreate()"><ci-icon name="plus" [size]="16" />New login</button> }
     </div>
     @if (notice(); as n) { <div class="cf-alert cf-alert-success" role="status"><ci-icon name="check-circle" /><span>{{ n }}</span></div> }
-    @if (error() && !creating() && !removing()) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
+    @if (error() && !creating() && !removing() && !resetting()) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
 
     <div class="cf-table-wrap">
       <table class="cf-table">
@@ -44,7 +45,7 @@ import { HostingApi, type PanelFtpAccount, type PanelSecret } from './hosting.ap
               <td><code>{{ a.folder || 'Home folder' }}</code></td>
               <td class="row-actions">
                 @if (canManage()) {
-                  <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="reset(a)" [attr.aria-label]="'New password for ' + a.login">New password</button>
+                  <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="openReset(a)" [attr.aria-label]="'New password for ' + a.login">New password</button>
                   <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="removing.set(a)" [attr.aria-label]="'Delete ' + a.login">Delete</button>
                 }
               </td>
@@ -57,7 +58,7 @@ import { HostingApi, type PanelFtpAccount, type PanelSecret } from './hosting.ap
     </div>
 
     @if (creating()) {
-      <ci-dialog heading="New FTP or SFTP login" description="A login for a file transfer app, with a new password." icon="upload" size="md" [dismissable]="false" (closed)="creating.set(false)">
+      <ci-dialog heading="New FTP or SFTP login" description="A login for a file transfer app, with a password." icon="upload" size="md" [dismissable]="false" (closed)="creating.set(false)">
         <form id="ftp-form" [formGroup]="form" (ngSubmit)="create()" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
           <ci-field label="Type" for="ftp-kind" [control]="form.controls.kind">
@@ -72,12 +73,17 @@ import { HostingApi, type PanelFtpAccount, type PanelSecret } from './hosting.ap
           <ci-field label="Folder" for="ftp-folder" [control]="form.controls.folder" hint="The login sees only this folder and what is inside it. Leave empty for your whole home folder.">
             <input id="ftp-folder" class="cf-input" autocomplete="off" spellcheck="false" maxlength="1024" formControlName="folder" />
           </ci-field>
+          <ci-own-password inputId="ftp-password" [control]="form.controls.password" />
         </form>
         <ng-container actions>
           <button type="button" class="cf-btn cf-btn-secondary" (click)="creating.set(false)">Cancel</button>
           <button type="submit" form="ftp-form" class="cf-btn cf-btn-primary" [disabled]="busy()">{{ busy() ? 'Creating…' : 'Create login' }}</button>
         </ng-container>
       </ci-dialog>
+    }
+
+    @if (resetting(); as a) {
+      <ci-password-dialog heading="New password" [description]="a.login + '. The current password stops working.'" [busy]="busy()" [error]="error()" (save)="reset(a, $event)" (closed)="resetting.set(null)" />
     }
 
     @if (removing(); as a) {
@@ -123,6 +129,7 @@ export class HostingFtp implements OnInit {
   protected readonly notice = signal<string | null>(null);
   protected readonly creating = signal(false);
   protected readonly removing = signal<PanelFtpAccount | null>(null);
+  protected readonly resetting = signal<PanelFtpAccount | null>(null);
   /** Held only while its dialog is open. */
   protected readonly secret = signal<(PanelSecret & { kind: 'ftp' | 'sftp' }) | null>(null);
   protected readonly copied = signal(false);
@@ -130,6 +137,7 @@ export class HostingFtp implements OnInit {
     kind: ['sftp' as 'ftp' | 'sftp'],
     name: ['', [Validators.required, Validators.pattern(/^[a-z0-9_]{1,16}$/)]],
     folder: [''],
+    password: ownPasswordControl(),
   });
 
   ngOnInit() {
@@ -152,7 +160,7 @@ export class HostingFtp implements OnInit {
 
   protected openCreate() {
     this.error.set(null);
-    this.form.reset({ kind: 'sftp', name: '', folder: this.defaultFolder() });
+    this.form.reset({ kind: 'sftp', name: '', folder: this.defaultFolder(), password: '' });
     this.creating.set(true);
   }
 
@@ -161,18 +169,27 @@ export class HostingFtp implements OnInit {
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
     await this.act(async () => {
-      const s = await this.api.createFtpAccount(this.accountId(), v.kind, v.name.trim().toLowerCase(), v.folder.trim());
+      const s = await this.api.createFtpAccount(this.accountId(), v.kind, v.name.trim().toLowerCase(), v.folder.trim(), v.password || undefined);
       this.creating.set(false);
       this.copied.set(false);
-      this.secret.set({ ...s, kind: v.kind });
+      // A password the customer typed is not shown back to them.
+      if (v.password) this.notice.set(`${s.login} was created with your password.`);
+      else this.secret.set({ ...s, kind: v.kind });
     });
   }
 
-  protected async reset(a: PanelFtpAccount) {
+  protected openReset(a: PanelFtpAccount) {
+    this.error.set(null);
+    this.resetting.set(a);
+  }
+
+  protected async reset(a: PanelFtpAccount, password?: string) {
     await this.act(async () => {
-      const s = await this.api.resetFtpPassword(this.accountId(), a.kind, a.id);
+      const s = await this.api.resetFtpPassword(this.accountId(), a.kind, a.id, password);
+      this.resetting.set(null);
       this.copied.set(false);
-      this.secret.set({ ...s, kind: a.kind });
+      if (password) this.notice.set(`The password for ${a.login} was changed.`);
+      else this.secret.set({ ...s, kind: a.kind });
     });
   }
 

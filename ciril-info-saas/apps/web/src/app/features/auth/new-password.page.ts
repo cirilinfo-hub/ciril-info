@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Field, describedBy } from '../../design-system/forms/field';
+import { Password } from '../../design-system/forms/password';
 import { Icon } from '../../design-system/icon/icon';
 import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
 
@@ -17,7 +18,7 @@ const STYLES = `
 
 @Component({
   selector: 'ci-new-password-page',
-  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon],
+  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon, Password],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: STYLES,
   template: `
@@ -31,10 +32,14 @@ const STYLES = `
         @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <ci-field label="New password" for="password" [control]="form.controls.password" hint="At least 10 characters.">
-            <input id="password" class="cf-input" type="password" autocomplete="new-password" formControlName="password" [attr.aria-describedby]="describedBy('password', form.controls.password, true)" />
+            <ci-password>
+              <input id="password" class="cf-input" type="password" autocomplete="new-password" formControlName="password" [attr.aria-describedby]="describedBy('password', form.controls.password, true)" />
+            </ci-password>
           </ci-field>
           <ci-field label="Confirm password" for="confirm" [control]="form.controls.confirm">
-            <input id="confirm" class="cf-input" type="password" autocomplete="new-password" formControlName="confirm" [attr.aria-describedby]="describedBy('confirm', form.controls.confirm)" />
+            <ci-password>
+              <input id="confirm" class="cf-input" type="password" autocomplete="new-password" formControlName="confirm" [attr.aria-describedby]="describedBy('confirm', form.controls.confirm)" />
+            </ci-password>
           </ci-field>
           <button class="cf-btn cf-btn-primary cf-btn-lg cf-btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : setup ? 'Set Password' : 'Change Password' }}</button>
         </form>

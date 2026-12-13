@@ -7,6 +7,7 @@ import { toApiError } from '../../../core/api/api-error';
 import { AuthService } from '../../../core/auth/auth.service';
 import { Dialog } from '../../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../../design-system/forms/field';
+import { Password } from '../../../design-system/forms/password';
 import { Icon } from '../../../design-system/icon/icon';
 import { PageHead } from '../../../shared/components/page-head';
 
@@ -39,7 +40,7 @@ const STATUS: Record<HostingServerRow['status'], { label: string; cls: string }>
 /** Hosting servers that new accounts are spread over (HOSTING_PROVIDER=servers). Credentials are write-only. */
 @Component({
   selector: 'ci-admin-servers',
-  imports: [DatePipe, ReactiveFormsModule, Dialog, Field, Icon, PageHead],
+  imports: [DatePipe, ReactiveFormsModule, Dialog, Field, Icon, PageHead, Password],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -115,7 +116,9 @@ const STATUS: Record<HostingServerRow['status'], { label: string; cls: string }>
             </ci-field>
           </div>
           <ci-field [label]="secretLabel[form.controls.panel.value]" for="sv-secret" [control]="form.controls.secret" [required]="!editing()" [optional]="!!editing()" [hint]="editing() ? 'Leave empty to keep the saved one.' : 'Stored encrypted. Never shown again.'">
-            <input id="sv-secret" class="cf-input" type="password" autocomplete="new-password" formControlName="secret" [attr.aria-describedby]="describedBy('sv-secret', form.controls.secret, true)" />
+            <ci-password>
+              <input id="sv-secret" class="cf-input" type="password" autocomplete="new-password" formControlName="secret" [attr.aria-describedby]="describedBy('sv-secret', form.controls.secret, true)" />
+            </ci-password>
           </ci-field>
           <div class="two">
             <ci-field label="Certificate" for="sv-tls" [control]="form.controls.tls">

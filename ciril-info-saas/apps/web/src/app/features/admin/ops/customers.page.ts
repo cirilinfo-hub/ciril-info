@@ -7,6 +7,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { Dialog } from '../../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../../design-system/forms/field';
 import { Icon } from '../../../design-system/icon/icon';
+import { AddressFields, addressForm, readAddress } from '../../../shared/components/address-fields';
 import { PageHead } from '../../../shared/components/page-head';
 import { type TenantDetail, type TenantRow, type TenantStatus, AdminOpsApi } from '../admin-ops.api';
 import { COUNTRIES } from '../../../core/markets/markets';
@@ -23,7 +24,7 @@ const LABEL: Record<TenantStatus, string> = { ACTIVE: 'Active', SUSPENDED: 'Susp
 
 @Component({
   selector: 'ci-admin-customers',
-  imports: [DatePipe, ReactiveFormsModule, Dialog, Field, Icon, PageHead],
+  imports: [DatePipe, ReactiveFormsModule, Dialog, Field, Icon, PageHead, AddressFields],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -151,6 +152,7 @@ const LABEL: Record<TenantStatus, string> = { ACTIVE: 'Active', SUSPENDED: 'Susp
           <ci-field label="Owner’s email" for="n-email" [control]="createForm.controls.email" [required]="true" errorLabel="an email address">
             <input id="n-email" class="cf-input" type="email" formControlName="email" autocomplete="off" [attr.aria-describedby]="describedBy('n-email', createForm.controls.email)" />
           </ci-field>
+          <ci-address-fields [form]="address" [country]="createForm.controls.country.value" prefix="n-addr" />
         </form>
         <ng-container actions>
           <button type="button" class="cf-btn cf-btn-secondary" (click)="createOpen.set(false)">Cancel</button>
@@ -179,6 +181,7 @@ export class CustomersPage extends AdminPage implements OnInit {
   protected readonly suspendOpen = signal(false);
 
   protected readonly countries = COUNTRIES;
+  protected readonly address = addressForm();
   protected readonly createForm = this.fb.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(160)]],
     firstName: ['', [Validators.required, Validators.maxLength(80)]],
@@ -271,15 +274,17 @@ export class CustomersPage extends AdminPage implements OnInit {
   protected openCreate() {
     this.error.set(null);
     this.createForm.reset({ name: '', firstName: '', lastName: '', email: '', country: 'IN' });
+    this.address.reset();
     this.createOpen.set(true);
   }
 
   protected async create() {
     this.createForm.markAllAsTouched();
-    if (this.createForm.invalid) return;
     const v = this.createForm.getRawValue();
+    const address = readAddress(this.address, v.country);
+    if (this.createForm.invalid || !address.ok) return;
     const ok = await this.run(async () => {
-      await this.api.createTenant({ name: v.name, country: v.country, owner: { email: v.email, firstName: v.firstName, lastName: v.lastName } });
+      await this.api.createTenant({ name: v.name, country: v.country, owner: { email: v.email, firstName: v.firstName, lastName: v.lastName }, address: address.address });
     });
     if (ok) {
       this.createOpen.set(false);

@@ -9,10 +9,11 @@ import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, type PanelLogin } from './hosting.api';
+import { OwnPasswordField, ownPasswordControl } from './own-password';
 
 @Component({
   selector: 'ci-hosting',
-  imports: [DatePipe, ReactiveFormsModule, RouterLink, Dialog, Field, Icon, PageHead],
+  imports: [DatePipe, ReactiveFormsModule, RouterLink, Dialog, Field, Icon, PageHead, OwnPasswordField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -83,8 +84,9 @@ import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, ty
 
     @if (loginFor(); as a) {
       <ci-dialog [heading]="'Control panel login for ' + a.primaryDomain" icon="key" size="md" (closed)="closeLogin()"
-        [description]="login() ? 'Save this password now: it is shown only this once. You can make a new one here at any time.' : 'This makes a new password for your control panel. The current password stops working.'">
+        [description]="login() ? 'Save this password now: it is shown only this once. You can make a new one here at any time.' : 'Set a new password for your control panel. The current password stops working.'">
         @if (loginError(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
+        @if (!login()) { <ci-own-password inputId="panel-password" [control]="panelPassword" /> }
         @if (login(); as l) {
           <dl class="login">
             <dt>Panel address</dt><dd><a [href]="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></dd>
@@ -99,7 +101,7 @@ import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, ty
             <button type="button" class="cf-btn cf-btn-primary" (click)="closeLogin()">Done</button>
           } @else {
             <button type="button" class="cf-btn cf-btn-secondary" (click)="closeLogin()">Cancel</button>
-            <button type="button" class="cf-btn cf-btn-primary" [disabled]="busy()" (click)="makeLogin(a)">{{ busy() ? 'Working…' : 'Make new password' }}</button>
+            <button type="button" class="cf-btn cf-btn-primary" [disabled]="busy()" (click)="makeLogin(a)">{{ busy() ? 'Working…' : 'Set password' }}</button>
           }
         </ng-container>
       </ci-dialog>
@@ -138,6 +140,7 @@ export class HostingPage implements OnInit, OnDestroy {
   /** Held only while the dialog is open; cleared when it closes. */
   protected readonly login = signal<PanelLogin | null>(null);
   protected readonly loginError = signal<string | null>(null);
+  protected readonly panelPassword = ownPasswordControl();
   protected readonly copied = signal(false);
   protected readonly form = inject(NonNullableFormBuilder).group({ domain: ['', [Validators.required, Validators.minLength(4), Validators.maxLength(300)]] });
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -180,15 +183,19 @@ export class HostingPage implements OnInit, OnDestroy {
   protected askLogin(a: HostingAccount) {
     this.login.set(null);
     this.loginError.set(null);
+    this.panelPassword.reset('');
     this.copied.set(false);
     this.loginFor.set(a);
   }
 
   protected async makeLogin(a: HostingAccount) {
+    this.panelPassword.markAsTouched();
+    if (this.panelPassword.invalid) return;
     this.busy.set(true);
     this.loginError.set(null);
     try {
-      this.login.set(await this.api.panelLogin(a.id));
+      this.login.set(await this.api.panelLogin(a.id, this.panelPassword.value || undefined));
+      this.panelPassword.reset('');
     } catch (e) {
       this.loginError.set(toApiError(e).message);
     } finally {

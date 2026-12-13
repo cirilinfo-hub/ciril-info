@@ -6,6 +6,7 @@ import { firstValueFrom } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Field, describedBy } from '../../design-system/forms/field';
+import { Password } from '../../design-system/forms/password';
 import { Icon } from '../../design-system/icon/icon';
 import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
 
@@ -26,7 +27,7 @@ const STYLES = `
 /** Change password: forced (first sign-in) or voluntary. */
 @Component({
   selector: 'ci-accept-invitation-page',
-  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon],
+  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon, Password],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: STYLES,
   template: `
@@ -50,7 +51,9 @@ const STYLES = `
             <ci-field label="First name" for="firstName" [control]="form.controls.firstName"><input id="firstName" class="cf-input" autocomplete="given-name" formControlName="firstName" /></ci-field>
             <ci-field label="Last name" for="lastName" [control]="form.controls.lastName"><input id="lastName" class="cf-input" autocomplete="family-name" formControlName="lastName" /></ci-field>
             <ci-field label="Password" for="password" [control]="form.controls.password" hint="At least 10 characters.">
-              <input id="password" class="cf-input" type="password" autocomplete="new-password" formControlName="password" [attr.aria-describedby]="describedBy('password', form.controls.password, true)" />
+              <ci-password>
+                <input id="password" class="cf-input" type="password" autocomplete="new-password" formControlName="password" [attr.aria-describedby]="describedBy('password', form.controls.password, true)" />
+              </ci-password>
             </ci-field>
             <button class="cf-btn cf-btn-primary cf-btn-lg cf-btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Joining…' : 'Create Account and Join' }}</button>
           </form>

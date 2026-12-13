@@ -60,10 +60,10 @@ export interface HostingProvider {
   /** A harmless call that proves the panel answers and accepts our credentials. Returns what the panel says it is. */
   ping?(): Promise<string>;
   /**
-   * Sets a new random password for the customer's panel login and returns it, with where to sign in. Only for panels that
+   * Sets a new password (`password`, or a random one) for the customer's panel login and returns it, with where to sign in. Only for panels that
    * do not email customers their login themselves (FASTPANEL); cPanel and Plesk send their own welcome email instead.
    */
-  resetPanelLogin?(req: { accountId?: string; panelUsername: string; domain: string }): Promise<PanelLogin>;
+  resetPanelLogin?(req: { accountId?: string; panelUsername: string; domain: string; password?: string }): Promise<PanelLogin>;
   /** The customer's own account, to manage from the client area (FASTPANEL). Panels without it are managed in their own panel. */
   panel?(req: { accountId?: string; panelUsername: string; domain: string }): Promise<CustomerPanel>;
 }

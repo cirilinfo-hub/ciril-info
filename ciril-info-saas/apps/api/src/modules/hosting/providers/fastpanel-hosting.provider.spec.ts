@@ -171,6 +171,38 @@ describe('FASTPANEL adapter', () => {
       expect(fp.databases.has(db!.id)).toBe(false);
     });
 
+    it('passwords the customer chooses are the ones set on the server, for databases, email, FTP and the control panel', async () => {
+      const p = new FastpanelHostingProvider(cfg);
+      const { panelUsername } = await create(p, 'own.example.com');
+      const panel = await p.panel({ panelUsername, domain: 'own.example.com' });
+      const mine = (n: number) => `My-own-Pass-${n}`;
+
+      expect((await panel.createDatabase('shop', mine(1))).user.password).toBe(mine(1));
+      const db = (await panel.databases())[0]!;
+      const stored = () => fp.databases.get(db.id)!.users;
+      expect(stored()[0]!.password).toBe(mine(1));
+      await panel.addDatabaseUser(db.id, 'reader', mine(2));
+      expect(stored()[1]!.password).toBe(mine(2));
+      await panel.resetDatabaseUserPassword(db.users[0]!.id, mine(3));
+      expect(stored()[0]!.password).toBe(mine(3));
+
+      await panel.enableEmail();
+      expect((await panel.createMailbox('hello', 1024, mine(4))).password).toBe(mine(4));
+      const box = (await panel.email()).mailboxes[0]!.id;
+      expect(fp.mailboxes.get(box)!.password).toBe(mine(4));
+      await panel.resetMailboxPassword(box, mine(5));
+      expect(fp.mailboxes.get(box)!.password).toBe(mine(5));
+
+      await panel.createFtpAccount('ftp', 'designer', '', mine(6));
+      const ftp = (await panel.ftpAccounts())[0]!.id;
+      expect(fp.ftp.get(ftp)!.password).toBe(mine(6));
+      await panel.resetFtpPassword('ftp', ftp, mine(7));
+      expect(fp.ftp.get(ftp)!.password).toBe(mine(7));
+
+      expect((await p.resetPanelLogin({ panelUsername, domain: 'own.example.com', password: mine(8) })).password).toBe(mine(8));
+      expect(fp.user(panelUsername)!.password).toBe(mine(8));
+    });
+
     it('SSL: refused while the domain points elsewhere; issued in the background; https redirect only with a certificate', async () => {
       const p = new FastpanelHostingProvider(cfg);
       const { panelUsername } = await create(p, 'tls.example.com');

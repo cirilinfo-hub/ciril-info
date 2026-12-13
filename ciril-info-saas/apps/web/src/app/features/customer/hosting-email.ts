@@ -7,6 +7,7 @@ import { Dialog } from '../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { HostingApi, type PanelEmail, type PanelMailbox, type PanelSecret } from './hosting.api';
+import { OwnPasswordField, PasswordDialog, ownPasswordControl } from './own-password';
 
 const LOGIN = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
 const QUOTAS = [512, 1024, 2048, 5120, 10_240];
@@ -19,7 +20,7 @@ function listOf(text: string): string[] {
 /** Email accounts at the hosting account's domain, with webmail and the DNS records mail needs. */
 @Component({
   selector: 'ci-hosting-email',
-  imports: [DecimalPipe, ReactiveFormsModule, Dialog, Field, Icon],
+  imports: [DecimalPipe, ReactiveFormsModule, Dialog, Field, Icon, OwnPasswordField, PasswordDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -40,7 +41,7 @@ function listOf(text: string): string[] {
   `,
   template: `
     @if (notice(); as n) { <div class="cf-alert cf-alert-success" role="status"><ci-icon name="check-circle" /><span>{{ n }}</span></div> }
-    @if (error() && !creating() && !editing() && !removing(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
+    @if (error() && !creating() && !editing() && !removing() && !resetting(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ error() }}</span></div> }
     @if (!data() && loading()) { <div class="cf-card"><span class="ci-skeleton"></span></div> }
 
     @if (data(); as d) {
@@ -74,7 +75,7 @@ function listOf(text: string): string[] {
                     <td class="row-actions">
                       @if (canManage()) {
                         <button type="button" class="cf-btn cf-btn-secondary cf-btn-sm" [disabled]="busy()" (click)="openEdit(b)">Settings</button>
-                        <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="resetPassword(b)" [attr.aria-label]="'New password for ' + b.address">New password</button>
+                        <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="openReset(b)" [attr.aria-label]="'New password for ' + b.address">New password</button>
                         <button type="button" class="cf-btn cf-btn-tertiary cf-btn-sm" [disabled]="busy()" (click)="removing.set(b)" [attr.aria-label]="'Delete ' + b.address">Delete</button>
                       }
                     </td>
@@ -108,7 +109,7 @@ function listOf(text: string): string[] {
     }
 
     @if (creating()) {
-      <ci-dialog heading="New email account" description="An address at your domain, with a new password." icon="mail" size="md" [dismissable]="false" (closed)="creating.set(false)">
+      <ci-dialog heading="New email account" description="An address at your domain, with a password." icon="mail" size="md" [dismissable]="false" (closed)="creating.set(false)">
         <form id="mb-form" [formGroup]="createForm" (ngSubmit)="create()" novalidate>
           @if (error(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
           <ci-field label="Address" for="mb-login" [control]="createForm.controls.login" [required]="true" errorLabel="letters, digits, dots, hyphens or underscores" hint="The part before the @, for example hello or sales.">
@@ -119,6 +120,7 @@ function listOf(text: string): string[] {
               @for (q of quotas; track q) { <option [value]="q">{{ q >= 1024 ? q / 1024 + ' GB' : q + ' MB' }}</option> }
             </select>
           </ci-field>
+          <ci-own-password inputId="mb-password" [control]="createForm.controls.password" />
         </form>
         <ng-container actions>
           <button type="button" class="cf-btn cf-btn-secondary" (click)="creating.set(false)">Cancel</button>
@@ -148,6 +150,10 @@ function listOf(text: string): string[] {
           <button type="submit" form="mbe-form" class="cf-btn cf-btn-primary" [disabled]="busy()">{{ busy() ? 'Saving…' : 'Save' }}</button>
         </ng-container>
       </ci-dialog>
+    }
+
+    @if (resetting(); as b) {
+      <ci-password-dialog heading="New password" [description]="b.address + '. The current password stops working.'" [busy]="busy()" [error]="error()" (save)="resetPassword(b, $event)" (closed)="resetting.set(null)" />
     }
 
     @if (removing(); as b) {
@@ -189,11 +195,12 @@ export class HostingEmail implements OnInit {
   protected readonly creating = signal(false);
   protected readonly editing = signal<PanelMailbox | null>(null);
   protected readonly removing = signal<PanelMailbox | null>(null);
+  protected readonly resetting = signal<PanelMailbox | null>(null);
   /** Held only while its dialog is open. */
   protected readonly secret = signal<PanelSecret | null>(null);
   protected readonly copied = signal(false);
   private readonly fb = inject(NonNullableFormBuilder);
-  protected readonly createForm = this.fb.group({ login: ['', [Validators.required, Validators.pattern(LOGIN)]], quotaMb: [1024] });
+  protected readonly createForm = this.fb.group({ login: ['', [Validators.required, Validators.pattern(LOGIN)]], quotaMb: [1024], password: ownPasswordControl() });
   protected readonly editForm = this.fb.group({ quotaMb: [1024], aliases: [''], forwards: [''] });
 
   ngOnInit() {
@@ -231,7 +238,7 @@ export class HostingEmail implements OnInit {
 
   protected openCreate() {
     this.error.set(null);
-    this.createForm.reset({ login: '', quotaMb: 1024 });
+    this.createForm.reset({ login: '', quotaMb: 1024, password: '' });
     this.creating.set(true);
   }
 
@@ -244,11 +251,13 @@ export class HostingEmail implements OnInit {
   protected async create() {
     this.createForm.markAllAsTouched();
     if (this.createForm.invalid) return;
-    const { login, quotaMb } = this.createForm.getRawValue();
+    const { login, quotaMb, password } = this.createForm.getRawValue();
     await this.act(async () => {
-      const s = await this.api.createMailbox(this.accountId(), login.trim().toLowerCase(), Number(quotaMb));
+      const s = await this.api.createMailbox(this.accountId(), login.trim().toLowerCase(), Number(quotaMb), password || undefined);
       this.creating.set(false);
-      this.show(s);
+      // A password the customer typed is not shown back to them.
+      if (password) this.notice.set(`${s.login} was created with your password.`);
+      else this.show(s);
     });
   }
 
@@ -261,8 +270,18 @@ export class HostingEmail implements OnInit {
     });
   }
 
-  protected async resetPassword(b: PanelMailbox) {
-    await this.act(async () => this.show(await this.api.resetMailboxPassword(this.accountId(), b.id)));
+  protected openReset(b: PanelMailbox) {
+    this.error.set(null);
+    this.resetting.set(b);
+  }
+
+  protected async resetPassword(b: PanelMailbox, password?: string) {
+    await this.act(async () => {
+      const s = await this.api.resetMailboxPassword(this.accountId(), b.id, password);
+      this.resetting.set(null);
+      if (password) this.notice.set(`The password for ${b.address} was changed.`);
+      else this.show(s);
+    });
   }
 
   protected async remove(b: PanelMailbox) {

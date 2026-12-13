@@ -323,6 +323,23 @@ mailbox can only send so many emails per hour and day; switch to Resend or Amazo
 checklist says when the email settings are incomplete, and the API refuses to start in production with Resend chosen but
 no key.
 
+## Sign in with Google
+
+Optional. With it on, customers see **Continue with Google** on the sign-in and sign-up pages. Staff accounts never sign in this way.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project, then open **Google Auth Platform**. Under **Branding** give the app name, a support email, the home page `https://cirilinfo.com` and the privacy policy link. Under **Audience** choose **External** and publish the app (while it is in testing, only the test users you list can sign in). Only the basic `openid`, `email` and `profile` permissions are used.
+2. Under **Clients**, create an **OAuth client ID** of type **Web application** with this **Authorised redirect URI**, exactly: `https://api.cirilinfo.com/api/v1/auth/google/callback`. No JavaScript origins are needed.
+3. Put the two values in the server's `.env` (never in git or chat):
+
+   ```
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+4. Restart the API (`docker compose up -d`). To switch it off again, empty both values and restart.
+
+How accounts are matched: a customer who already has an account is signed in only when Google itself runs that mailbox (Gmail or Google Workspace); otherwise they are asked for their password. Two-step verification still applies.
+
 ## What is still done by hand
 
 With `REGISTRAR_PROVIDER=resellerclub` (see `DOMAINS.md`), the worker places registrations, renewals and transfers itself,

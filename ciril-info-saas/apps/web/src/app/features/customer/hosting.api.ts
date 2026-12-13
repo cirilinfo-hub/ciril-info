@@ -133,14 +133,14 @@ export class HostingApi {
   databases(id: string) {
     return firstValueFrom(this.http.get<PanelDatabase[]>(`${this.base}/${id}/panel/databases`));
   }
-  createDatabase(id: string, name: string) {
-    return firstValueFrom(this.http.post<{ database: string; user: PanelSecret }>(`${this.base}/${id}/panel/databases`, { name }));
+  createDatabase(id: string, name: string, password?: string) {
+    return firstValueFrom(this.http.post<{ database: string; user: PanelSecret }>(`${this.base}/${id}/panel/databases`, { name, password }));
   }
-  addDatabaseUser(id: string, databaseId: number, name: string) {
-    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/databases/${databaseId}/users`, { name }));
+  addDatabaseUser(id: string, databaseId: number, name: string, password?: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/databases/${databaseId}/users`, { name, password }));
   }
-  resetDatabasePassword(id: string, userId: number) {
-    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/database-users/${userId}/password`, {}));
+  resetDatabasePassword(id: string, userId: number, password?: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/database-users/${userId}/password`, { password }));
   }
   deleteDatabase(id: string, databaseId: number) {
     return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/databases/${databaseId}`));
@@ -163,14 +163,14 @@ export class HostingApi {
   enableEmail(id: string) {
     return firstValueFrom(this.http.post<void>(`${this.base}/${id}/panel/email`, {}));
   }
-  createMailbox(id: string, login: string, quotaMb: number) {
-    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes`, { login, quotaMb }));
+  createMailbox(id: string, login: string, quotaMb: number, password?: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes`, { login, quotaMb, password }));
   }
   updateMailbox(id: string, mailboxId: number, change: { quotaMb?: number; aliases?: string[]; forwards?: string[] }) {
     return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/mailboxes/${mailboxId}`, change));
   }
-  resetMailboxPassword(id: string, mailboxId: number) {
-    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes/${mailboxId}/password`, {}));
+  resetMailboxPassword(id: string, mailboxId: number, password?: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/mailboxes/${mailboxId}/password`, { password }));
   }
   deleteMailbox(id: string, mailboxId: number) {
     return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/mailboxes/${mailboxId}`));
@@ -205,11 +205,11 @@ export class HostingApi {
   ftpAccounts(id: string) {
     return firstValueFrom(this.http.get<PanelFtpAccount[]>(`${this.base}/${id}/panel/ftp`));
   }
-  createFtpAccount(id: string, kind: 'ftp' | 'sftp', name: string, folder: string) {
-    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/ftp`, { kind, name, folder }));
+  createFtpAccount(id: string, kind: 'ftp' | 'sftp', name: string, folder: string, password?: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/ftp`, { kind, name, folder, password }));
   }
-  resetFtpPassword(id: string, kind: 'ftp' | 'sftp', ftpId: number) {
-    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/ftp/${kind}/${ftpId}/password`, {}));
+  resetFtpPassword(id: string, kind: 'ftp' | 'sftp', ftpId: number, password?: string) {
+    return firstValueFrom(this.http.post<PanelSecret>(`${this.base}/${id}/panel/ftp/${kind}/${ftpId}/password`, { password }));
   }
   deleteFtpAccount(id: string, kind: 'ftp' | 'sftp', ftpId: number) {
     return firstValueFrom(this.http.delete<void>(`${this.base}/${id}/panel/ftp/${kind}/${ftpId}`));
@@ -220,9 +220,9 @@ export class HostingApi {
   setPhp(id: string, settings: Partial<Record<PhpSetting, string>>) {
     return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/php`, { settings }));
   }
-  /** A new control panel password, shown once. The previous one stops working. */
-  panelLogin(id: string) {
-    return firstValueFrom(this.http.post<PanelLogin>(`${this.base}/${id}/panel-login`, {}));
+  /** Sets a new control panel password (the customer's own, or a generated one). The previous one stops working. */
+  panelLogin(id: string, password?: string) {
+    return firstValueFrom(this.http.post<PanelLogin>(`${this.base}/${id}/panel-login`, { password }));
   }
 }
 

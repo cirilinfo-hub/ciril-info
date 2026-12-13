@@ -8,9 +8,12 @@ import { AuthService } from '../../core/auth/auth.service';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { COUNTRIES, type CountryCode, countryOf, guessCountry } from '../../core/markets/markets';
 import { Field, describedBy } from '../../design-system/forms/field';
+import { Password } from '../../design-system/forms/password';
 import { applyServerErrors, clearServerErrors } from '../../design-system/forms/server-errors';
 import { Icon } from '../../design-system/icon/icon';
 import { AuthLayout } from '../../layouts/auth-layout/auth-layout';
+import { AddressFields, addressForm, readAddress } from '../../shared/components/address-fields';
+import { GoogleButton, readGoogleSignup } from './google';
 
 /** localStorage key for a plan picked on the website before the account existed. */
 export const PENDING_PLAN_KEY = 'ci.pending-plan';
@@ -21,7 +24,7 @@ export const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{
 
 @Component({
   selector: 'ci-register-page',
-  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon],
+  imports: [ReactiveFormsModule, RouterLink, AuthLayout, Field, Icon, Password, AddressFields, GoogleButton],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -38,6 +41,11 @@ export const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{
       <ci-auth-layout heading="Create Your Account" subheading="Manage hosting, domains, billing and support in one place." [wide]="true">
         @if (error(); as e) {
           <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div>
+        }
+        @if (google) {
+          <div class="cf-alert cf-alert-info" role="status"><ci-icon name="info" /><span>Signing up with Google as {{ google.email }}. Add your business details to finish.</span></div>
+        } @else {
+          <ci-google-button [returnUrl]="returnTo().returnUrl" />
         }
         <form [formGroup]="form" (ngSubmit)="submit()" (input)="clear()" novalidate>
           <div class="two">
@@ -56,15 +64,20 @@ export const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{
               @for (c of countries; track c.code) { <option [value]="c.code">{{ c.name }}</option> }
             </select>
           </ci-field>
-          <ci-field label="Email address" for="email" [control]="form.controls.email" hint="We’ll send a verification link here.">
-            <input id="email" class="cf-input" type="email" autocomplete="email" formControlName="email" [attr.aria-describedby]="describedBy('email', form.controls.email, true)" />
+          <ci-field label="Email address" for="email" [control]="form.controls.email" [hint]="google ? 'From your Google account.' : 'We’ll send a verification link here.'">
+            <input id="email" class="cf-input" type="email" autocomplete="email" formControlName="email" [readonly]="!!google" [attr.aria-describedby]="describedBy('email', form.controls.email, true)" />
           </ci-field>
           <ci-field label="Phone" for="phone" [control]="form.controls.phone" [optional]="true">
             <input id="phone" class="cf-input" type="tel" autocomplete="tel" formControlName="phone" [attr.aria-describedby]="describedBy('phone', form.controls.phone)" />
           </ci-field>
-          <ci-field label="Password" for="password" [control]="form.controls.password" hint="At least 10 characters. A short phrase is easy to remember.">
-            <input id="password" class="cf-input" type="password" autocomplete="new-password" formControlName="password" [attr.aria-describedby]="describedBy('password', form.controls.password, true)" />
-          </ci-field>
+          <ci-address-fields [form]="address" [country]="form.controls.country.value" />
+          @if (!google) {
+            <ci-field label="Password" for="password" [control]="form.controls.password" hint="At least 10 characters. A short phrase is easy to remember.">
+              <ci-password>
+                <input id="password" class="cf-input" type="password" autocomplete="new-password" formControlName="password" [attr.aria-describedby]="describedBy('password', form.controls.password, true)" />
+              </ci-password>
+            </ci-field>
+          }
           <label class="cf-check">
             <input type="checkbox" formControlName="acceptTerms" />
             <span>I agree to the <a [href]="site + '/terms-and-conditions'" target="_blank" rel="noopener">Terms and Conditions</a> and <a [href]="site + '/privacy-policy'" target="_blank" rel="noopener">Privacy Policy</a>.</span>
@@ -75,6 +88,10 @@ export const DOMAIN_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9-]{
           <button class="cf-btn cf-btn-accent cf-btn-lg cf-btn-block" type="submit" [disabled]="busy()">{{ busy() ? 'Creating account…' : 'Create Account' }}</button>
         </form>
         <p class="center">Already have an account? <a [routerLink]="auth.link('/login')" [queryParams]="returnTo()">Sign in</a></p>
+      </ci-auth-layout>
+    } @else if (google) {
+      <ci-auth-layout heading="Your account is ready" subheading="Sign in with Google to continue.">
+        <ci-google-button [returnUrl]="returnTo().returnUrl" [divider]="false" />
       </ci-auth-layout>
     } @else {
       <ci-auth-layout heading="Check Your Email" [subheading]="'We sent a verification link to ' + form.controls.email.value + '. Open it to finish setting up your account.'">
@@ -123,6 +140,18 @@ export class RegisterPage {
     password: ['', [Validators.required, Validators.minLength(10), Validators.maxLength(128)]],
     acceptTerms: [false, [Validators.requiredTrue]],
   });
+  protected readonly address = addressForm();
+  /** Set when "Continue with Google" sent a new person here to finish signing up. */
+  private readonly googleToken = this.route.snapshot.fragment?.startsWith('google=') ? this.route.snapshot.fragment.slice(7) : undefined;
+  protected readonly google = this.googleToken ? readGoogleSignup(this.googleToken) : null;
+
+  constructor() {
+    if (this.google) {
+      this.form.patchValue(this.google);
+      // Google vouches for them, so there is no password to choose.
+      this.form.controls.password.disable();
+    }
+  }
   protected readonly countries = COUNTRIES;
   protected readonly currencyOf = (c: string) => countryOf(c).currency;
   private initialCountry(): CountryCode {
@@ -146,12 +175,13 @@ export class RegisterPage {
 
   async submit() {
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    const address = readAddress(this.address, this.form.controls.country.value);
+    if (this.form.invalid || !address.ok) return;
     this.busy.set(true);
     this.error.set(null);
     const v = this.form.getRawValue();
     try {
-      await firstValueFrom(this.http.post(`${this.auth.api}/auth/register`, { ...v, phone: v.phone || undefined, referralCode: this.referralCode }));
+      await firstValueFrom(this.http.post(`${this.auth.api}/auth/register`, { ...v, phone: v.phone || undefined, referralCode: this.referralCode, address: address.address, password: this.google ? undefined : v.password, googleToken: this.google ? this.googleToken : undefined }));
       try { localStorage.removeItem(REFERRAL_KEY); } catch { /* storage unavailable */ }
       this.rememberPlan();
       this.done.set(true);

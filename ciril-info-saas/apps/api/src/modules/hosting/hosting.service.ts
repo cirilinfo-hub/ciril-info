@@ -49,10 +49,10 @@ export class HostingService {
   }
 
   /**
-   * A fresh login for the account's control panel, shown once. Only for panels that do not email customers their login
+   * A new password for the account's control panel login (the customer's own, or a random one), returned once. Only for panels that do not email customers their login
    * (FASTPANEL); the old password stops working. The password is never stored or logged here.
    */
-  async panelLogin(ctx: TenantContext, id: string, meta: RequestMeta): Promise<PanelLogin> {
+  async panelLogin(ctx: TenantContext, id: string, meta: RequestMeta, password?: string): Promise<PanelLogin> {
     const account = await this.db.run(ctx, (tx) => tx.hostingAccount.findUnique({ where: { id }, select: { id: true, primaryDomain: true, status: true, panelUsername: true } }));
     if (!account) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
     if (account.status !== 'ACTIVE' || !account.panelUsername) {
@@ -64,10 +64,11 @@ export class HostingService {
     }
     let login: PanelLogin;
     try {
-      login = await provider.resetPanelLogin({ accountId: account.id, panelUsername: account.panelUsername, domain: account.primaryDomain });
+      login = await provider.resetPanelLogin({ accountId: account.id, panelUsername: account.panelUsername, domain: account.primaryDomain, password });
     } catch (e) {
       if (!(e instanceof ProvisioningError)) throw e;
       if (e.message.includes('emails customers')) throw new ConflictException({ code: 'PANEL_LOGIN_BY_EMAIL', message: 'Your control panel login was emailed to you when your hosting was set up.' });
+      if (password && !e.retryable) throw new ConflictException({ code: 'PANEL_REFUSED', message: 'The control panel did not accept that password. Try a different one.' });
       throw new ServiceUnavailableException({ code: 'PANEL_UNAVAILABLE', message: 'The control panel could not be reached just now. Please try again in a few minutes, or contact support.' });
     }
     await this.db.run(ctx, (tx) =>

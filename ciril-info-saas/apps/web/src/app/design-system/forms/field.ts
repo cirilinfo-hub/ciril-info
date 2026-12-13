@@ -12,6 +12,7 @@ export function messageFor(errors: Record<string, unknown>, label: string): stri
   if (errors['maxlength']) return `Use ${(errors['maxlength'] as { requiredLength: number }).requiredLength} characters or fewer.`;
   if (errors['pattern']) return `Check the format of ${label.toLowerCase()}.`;
   if (errors['mismatch']) return 'The passwords do not match.';
+  if (errors['panelPassword']) return 'Use 10 to 64 characters with a capital letter, a small letter, a number and a symbol, and no spaces.';
   if (errors['requiredTrue']) return 'Please confirm to continue.';
   return `Check ${label.toLowerCase()}.`;
 }

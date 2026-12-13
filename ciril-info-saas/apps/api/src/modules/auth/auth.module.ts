@@ -8,6 +8,7 @@ import { RbacService } from '../rbac/rbac.service.js';
 import { AuthController } from './auth.controller.js';
 import { WellKnownController } from './well-known.controller.js';
 import { AssistantTokenService } from './assistant-token.service.js';
+import { GoogleOAuth } from './google-oauth.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService, SECRET_BOX } from './auth.service.js';
 import { PasswordService } from './password.service.js';
@@ -27,6 +28,7 @@ import { TokenService } from './token.service.js';
   providers: [
     AuthService,
     PasswordService,
+    GoogleOAuth,
     SessionService,
     TokenService,
     AssistantTokenService,
