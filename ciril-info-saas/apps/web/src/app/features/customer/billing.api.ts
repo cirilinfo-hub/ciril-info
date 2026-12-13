@@ -43,6 +43,8 @@ export interface InvoiceDetail extends InvoiceRow {
   billingSnapshot: { tax?: { name?: string | null; rate?: string; export?: boolean; lut?: string | null; country?: string } | null; quote?: { id: string; number: string; title: string } | null; coupon?: { code: string; discount: string } | null; seller?: { name?: string; gstin?: string; email?: string; phone?: string; address?: { line1?: string; line2?: string; city?: string; state?: string; stateCode?: string; postalCode?: string }; bank?: { accountName?: string; bankName?: string; accountNumber?: string; ifsc?: string; upiId?: string } }; buyer?: { accountNo?: string; name?: string | null; email?: string; gstin?: string | null; taxId?: string | null; country?: string; address?: { line1: string; line2?: string | null; city: string; state: string; stateCode?: string | null; postalCode: string } | null } } | null;
   discountTotal: string;
   items: (Quote['lines'][number] & { sacCode?: string | null })[];
+  /** Account credit that will come off when this invoice is paid. */
+  credit?: string | null;
   payments: { id: string; provider: string; status: string; amount: string; method: string | null; failureReason: string | null; createdAt: string }[];
   refunds: { id: string; amount: string; reason: string; createdAt: string; creditNote: { id: string; number: string } | null }[];
   /** TDS the organisation deducted and paid to the government. */
@@ -55,6 +57,8 @@ export interface InvoiceDetail extends InvoiceRow {
 
 export interface SavedCardView {
   available: boolean;
+  /** Stripe is connected: an international card can be added without paying. */
+  stripe?: boolean;
   card: {
     id: string;
     status: 'PENDING' | 'ACTIVE';
@@ -62,7 +66,7 @@ export interface SavedCardView {
     last4: string | null;
     expiryMonth: number | null;
     expiryYear: number | null;
-    maxAmount: string;
+    maxAmount: string | null;
     autoPay: boolean;
   } | null;
 }
@@ -171,6 +175,13 @@ export class BillingApi {
   }
   removeSavedCard() {
     return firstValueFrom(this.http.delete<SavedCardView>(`${this.base}/billing/saved-card`));
+  }
+  /** Stripe's page for adding an international card without paying. */
+  setUpCard() {
+    return firstValueFrom(this.http.post<{ redirectUrl: string }>(`${this.base}/billing/saved-card/setup`, {}));
+  }
+  confirmCard(sessionId: string) {
+    return firstValueFrom(this.http.post<SavedCardView>(`${this.base}/billing/saved-card/confirm`, { sessionId }));
   }
   subscriptions(page = 1) {
     return firstValueFrom(this.http.get<Paged<SubscriptionRow>>(`${this.base}/subscriptions`, { params: { page, pageSize: 20 } }));

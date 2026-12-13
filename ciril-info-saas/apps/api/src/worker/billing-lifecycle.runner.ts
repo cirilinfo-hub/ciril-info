@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { BillingLifecycleService } from '../modules/billing/billing-lifecycle.service.js';
+import { ReferralRewardsService } from '../modules/referrals/referral-rewards.service.js';
 import { RegistrarAutomationService } from '../modules/domains/registrar-automation.service.js';
 import { AdminQuotesService } from '../modules/sales/admin-quotes.service.js';
 import { FollowUpRemindersService } from '../modules/sales/follow-up-reminders.service.js';
@@ -7,7 +8,7 @@ import { FollowUpRemindersService } from '../modules/sales/follow-up-reminders.s
 const FIRST_RUN_MS = 15_000;
 const EVERY_MS = 10 * 60_000;
 
-/** Runs the billing lifecycle, the check for domain transfers that have arrived, quote expiry and enquiry follow-up reminders, on a schedule. Overlapping runs are skipped; the service itself is safe across workers. */
+/** Runs the billing lifecycle, the check for domain transfers that have arrived, quote expiry, referral credits and enquiry follow-up reminders, on a schedule. Overlapping runs are skipped; the service itself is safe across workers. */
 @Injectable()
 export class BillingLifecycleRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly log = new Logger('BillingLifecycle');
@@ -20,6 +21,7 @@ export class BillingLifecycleRunner implements OnApplicationBootstrap, OnApplica
     private readonly registrar: RegistrarAutomationService,
     private readonly quotes: AdminQuotesService,
     private readonly followUps: FollowUpRemindersService,
+    private readonly referrals: ReferralRewardsService,
   ) {}
 
   onApplicationBootstrap() {
@@ -52,6 +54,12 @@ export class BillingLifecycleRunner implements OnApplicationBootstrap, OnApplica
       if (expired) this.log.log(`${expired} quote(s) expired`);
     } catch (e) {
       this.log.error(`quote expiry failed: ${(e as Error).message}`);
+    }
+    try {
+      const earned = await this.referrals.settle();
+      if (earned) this.log.log(`${earned} referral credit(s) earned`);
+    } catch (e) {
+      this.log.error(`referral credits failed: ${(e as Error).message}`);
     }
     try {
       const reminded = await this.followUps.run();

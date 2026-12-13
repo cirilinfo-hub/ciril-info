@@ -279,7 +279,7 @@ export class DomainOrdersService {
       await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${found.invoiceId}::uuid FOR UPDATE`;
       const r = await tx.domainRenewal.findUniqueOrThrow({ where: { id: renewalId }, select: { status: true, invoice: { select: { status: true } } } });
       if (r.status !== 'PENDING' || !UNPAID.includes(r.invoice.status)) throw new ConflictException({ code: 'RENEWAL_NOT_CANCELLABLE', message: 'Only a renewal that has not been paid can be cancelled.' });
-      if (await tx.payment.count({ where: { invoiceId: found.invoiceId, status: 'SUCCEEDED' } })) throw new ConflictException({ code: 'RENEWAL_NOT_CANCELLABLE', message: 'This renewal has a payment on it, so it cannot be cancelled here.' });
+      if (await tx.payment.count({ where: { invoiceId: found.invoiceId, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) throw new ConflictException({ code: 'RENEWAL_NOT_CANCELLABLE', message: 'This renewal has a payment on it, so it cannot be cancelled here.' });
       await tx.invoice.update({ where: { id: found.invoiceId }, data: { status: 'VOID', voidedAt: new Date() } });
       await tx.domainRenewal.update({ where: { id: renewalId }, data: { status: 'CANCELLED' } });
       await tx.auditLog.create({ data: { action: 'domain.renewal_cancelled', actorId: ctx.userId, tenantId: ctx.tenantId, entityType: 'domain', entityId: found.domain.id, metadata: { name: found.domain.name } as Prisma.InputJsonValue, ipAddress: meta.ip ?? null, requestId: meta.requestId } });
@@ -387,7 +387,7 @@ export class DomainOrdersService {
       const d = await tx.domain.findUniqueOrThrow({ where: { id }, select: domainSelect });
       const stage = stageOf(d);
       if ((stage !== 'AWAITING_PAYMENT' && stage !== 'TRANSFER_AWAITING_PAYMENT') || !invoiceId) throw new ConflictException({ code: 'DOMAIN_NOT_CANCELLABLE', message: 'Only an order that has not been paid can be cancelled.' });
-      if (await tx.payment.count({ where: { invoiceId, status: 'SUCCEEDED' } })) throw new ConflictException({ code: 'DOMAIN_NOT_CANCELLABLE', message: 'This order has a payment on it, so it cannot be cancelled here.' });
+      if (await tx.payment.count({ where: { invoiceId, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) throw new ConflictException({ code: 'DOMAIN_NOT_CANCELLABLE', message: 'This order has a payment on it, so it cannot be cancelled here.' });
       await tx.invoice.update({ where: { id: invoiceId }, data: { status: 'VOID', voidedAt: new Date() } });
       // The authorisation code is not kept once there is nothing left to do with it.
       if (transfer) await tx.domainTransfer.update({ where: { id: transfer.id }, data: { status: 'CANCELLED', authCodeEnc: null } });

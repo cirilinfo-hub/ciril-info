@@ -7,8 +7,9 @@ import { PANEL_FILE_MAX_BYTES } from './providers/customer-panel.js';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthUser, RequestMeta, TenantContext } from '../auth/auth.types.js';
 import { CurrentTenant, CurrentUser, ReqMeta, RequirePlatform, RequireTenant } from '../auth/decorators.js';
+import { AdminHostingMoveService } from './admin-hosting-move.service.js';
 import { AdminHostingService } from './admin-hosting.service.js';
-import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateFtpAccountDto, CreateMailboxDto, FTP_KINDS, PanelDeleteFilesDto, PanelFileContentDto, PanelNameDto, PanelNewFolderDto, PanelPathQuery, PanelRenameDto, PhpSettingsDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
+import { AdminHostingListQuery, CannotCompleteDto, CompleteTaskDto, CreateFtpAccountDto, CreateMailboxDto, FTP_KINDS, MoveHostingDto, PanelDeleteFilesDto, PanelFileContentDto, PanelNameDto, PanelNewFolderDto, PanelPathQuery, PanelRenameDto, PhpSettingsDto, PanelToggleDto, SetUpHostingDto, SuspendDto, UpdateMailboxDto } from './hosting.dto.js';
 import { HostingPanelService } from './hosting-panel.service.js';
 import { HostingService } from './hosting.service.js';
 
@@ -176,7 +177,10 @@ export class HostingController {
 @ApiTags('admin · hosting')
 @Controller('admin/hosting')
 export class AdminHostingController {
-  constructor(private readonly svc: AdminHostingService) {}
+  constructor(
+    private readonly svc: AdminHostingService,
+    private readonly moves: AdminHostingMoveService,
+  ) {}
 
   @Get() @RequirePlatform('hosting:read')
   list(@Query() q: AdminHostingListQuery) { return this.svc.list(q); }
@@ -195,6 +199,30 @@ export class AdminHostingController {
 
   @Post(':id/suspend') @HttpCode(200) @RequirePlatform('hosting:write')
   suspend(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: SuspendDto, @ReqMeta() meta: RequestMeta) { return this.svc.suspend(u, id, dto.reason, meta); }
+
+  @Post(':id/move') @HttpCode(200) @RequirePlatform('hosting:write')
+  async move(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @Body() dto: MoveHostingDto, @ReqMeta() meta: RequestMeta) {
+    await this.moves.start(u, id, dto.serverId, meta);
+    return this.svc.get(id);
+  }
+
+  @Post(':id/move/retry') @HttpCode(200) @RequirePlatform('hosting:write')
+  async retryMove(@Param('id', uuid) id: string) {
+    await this.moves.retry(id);
+    return this.svc.get(id);
+  }
+
+  @Post(':id/move/confirm') @HttpCode(200) @RequirePlatform('hosting:write')
+  async confirmMove(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) {
+    await this.moves.confirm(u, id, meta);
+    return this.svc.get(id);
+  }
+
+  @Post(':id/move/cancel') @HttpCode(200) @RequirePlatform('hosting:write')
+  async cancelMove(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) {
+    await this.moves.cancel(u, id, meta);
+    return this.svc.get(id);
+  }
 
   @Post(':id/unsuspend') @HttpCode(200) @RequirePlatform('hosting:write')
   unsuspend(@CurrentUser() u: AuthUser, @Param('id', uuid) id: string, @ReqMeta() meta: RequestMeta) { return this.svc.unsuspend(u, id, meta); }

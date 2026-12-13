@@ -29,6 +29,7 @@ export type EmailMessage =
       };
     }
   | { template: 'ticket-reply'; to: string; data: { firstName: string; ref: string; subject: string; link: string } }
+  | { template: 'announcement'; to: string; data: { title: string; body: string; link: string } }
   | { template: 'new-sign-in'; to: string; data: { firstName: string; when: string; ip: string; device: string } };
 
 export const EMAIL_SEND_EVENT = 'email.send';

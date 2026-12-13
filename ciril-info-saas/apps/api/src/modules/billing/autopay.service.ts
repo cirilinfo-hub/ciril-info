@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.js';
@@ -7,8 +8,10 @@ import { MailService } from '../mail/mail.service.js';
 import { toPaise } from './billing.logic.js';
 import { PaymentGateway } from './payment-gateway.js';
 import { PaymentSettlementService } from './payment-settlement.service.js';
+import type { ProviderId } from './providers/payment-provider.js';
 import { AUTO_CHARGE_ATTEMPTS, autoChargeDate, cardLabel, nextAttemptDue } from './saved-cards.logic.js';
 import { SavedCardsService } from './saved-cards.service.js';
+import { applyCredit } from './credit.js';
 
 const DAY = 86_400_000;
 const UNPAID: InvoiceStatus[] = ['ISSUED', 'OVERDUE', 'PARTIALLY_PAID'];
@@ -46,18 +49,20 @@ export class AutoPayService {
 
   /** The date a renewal invoice will be charged to the saved card, or null when it will not be charged automatically. */
   async plannedCharge(tenantId: string, invoice: { status: InvoiceStatus; subscriptionId: string | null; billingSnapshot: unknown; issuedAt: Date | null; dueAt: Date | null; total: { toString(): string }; amountPaid: { toString(): string }; autoChargeAttempts: number }) {
-    if (!this.gateway.savesCards || !UNPAID.includes(invoice.status) || !invoice.subscriptionId || !isRenewal(invoice.billingSnapshot) || !invoice.issuedAt || !invoice.dueAt) return null;
+    const providers = this.gateway.cardProviders();
+    if (!providers.length || !UNPAID.includes(invoice.status) || !invoice.subscriptionId || !isRenewal(invoice.billingSnapshot) || !invoice.issuedAt || !invoice.dueAt) return null;
     if (invoice.autoChargeAttempts >= AUTO_CHARGE_ATTEMPTS) return null;
-    const card = await this.db.savedCard.findFirst({ where: { tenantId, provider: this.gateway.id, status: 'ACTIVE', autoPay: true }, select: { network: true, last4: true, maxAmount: true } });
+    const card = await this.db.savedCard.findFirst({ where: { tenantId, provider: { in: providers }, status: 'ACTIVE', autoPay: true }, select: { network: true, last4: true, maxAmount: true } });
     if (!card) return null;
     const outstanding = toPaise(invoice.total.toString()) - toPaise(invoice.amountPaid.toString());
-    if (outstanding <= 0 || outstanding > toPaise(card.maxAmount.toString())) return null;
+    if (outstanding <= 0 || (card.maxAmount && outstanding > toPaise(card.maxAmount.toString()))) return null;
     return { card: cardLabel(card), on: autoChargeDate(invoice.issuedAt, invoice.dueAt) };
   }
 
   async run(now = new Date()): Promise<AutoPayResult> {
-    if (!this.gateway.savesCards) return { attempted: 0, charged: 0 };
-    const tenants = await this.db.savedCard.findMany({ where: { provider: this.gateway.id, status: 'ACTIVE', autoPay: true }, select: { tenantId: true } });
+    const providers = this.gateway.cardProviders();
+    if (!providers.length) return { attempted: 0, charged: 0 };
+    const tenants = await this.db.savedCard.findMany({ where: { provider: { in: providers }, status: 'ACTIVE', autoPay: true }, select: { tenantId: true } });
     if (!tenants.length) return { attempted: 0, charged: 0 };
     const candidates = await this.db.invoice.findMany({
       where: {
@@ -95,15 +100,18 @@ export class AutoPayService {
       });
       if (!inv || !UNPAID.includes(inv.status) || !inv.subscriptionId || !isRenewal(inv.billingSnapshot) || !inv.issuedAt || !inv.dueAt) return null;
       if (inv.autoChargeAttempts >= AUTO_CHARGE_ATTEMPTS || !nextAttemptDue(inv.autoChargeLastAt, now) || autoChargeDate(inv.issuedAt, inv.dueAt) > now) return null;
-      const card = await tx.savedCard.findFirst({ where: { tenantId: inv.tenantId, provider: this.gateway.id, status: 'ACTIVE', autoPay: true }, select: { id: true, providerCustomerId: true, providerTokenId: true, network: true, last4: true, maxAmount: true } });
+      const card = await tx.savedCard.findFirst({ where: { tenantId: inv.tenantId, provider: { in: this.gateway.cardProviders() }, status: 'ACTIVE', autoPay: true }, select: { id: true, provider: true, providerCustomerId: true, providerTokenId: true, network: true, last4: true, maxAmount: true } });
       if (!card) return null;
       // A payment already on its way (an earlier charge, or the customer paying right now) is left to finish.
       const inFlight = await tx.payment.count({ where: { invoiceId, OR: [{ status: 'PENDING' }, { status: 'CREATED', createdAt: { gt: new Date(now.getTime() - 30 * 60_000) } }] } });
       if (inFlight) return null;
-      const outstanding = toPaise(inv.total.toString()) - toPaise(inv.amountPaid.toString());
+      // Account credit comes off first; the card is charged only what is left.
+      const credit = await applyCredit(tx, { tenantId: inv.tenantId, invoiceId, actorUserId: null });
+      if (credit.settled) return null;
+      const outstanding = toPaise(inv.total.toString()) - toPaise(inv.amountPaid.toString()) - credit.paise;
       if (outstanding <= 0) return null;
       const account = await tx.customerAccount.findUnique({ where: { tenantId: inv.tenantId }, select: { billingEmail: true } });
-      if (outstanding > toPaise(card.maxAmount.toString())) {
+      if (card.maxAmount && outstanding > toPaise(card.maxAmount.toString())) {
         // More than the card may be charged without the customer: stop trying and ask them to pay it themselves, once.
         await tx.invoice.update({ where: { id: invoiceId }, data: { autoChargeAttempts: AUTO_CHARGE_ATTEMPTS, autoChargeLastAt: now } });
         if (account) await this.mail.enqueue({ template: 'autopay-failed', to: account.billingEmail, data: { number: inv.number, total: `${inv.currency} ${(outstanding / 100).toFixed(2)}`, card: cardLabel(card), reason: `It is more than ${inv.currency} ${(toPaise(card.maxAmount.toString()) / 100).toFixed(2)}, the most your card can be charged automatically.`, retry: false, link: `${this.portalUrl}/invoices/${invoiceId}` } }, tx, inv.tenantId);
@@ -121,22 +129,27 @@ export class AutoPayService {
     const key = `auto:${inv.id}:${attempt}`;
     const holder = await this.cards.holder(inv.tenantId);
     const amount = (outstanding / 100).toFixed(2);
-    const order = await this.gateway.createChargeOrder({ amountPaise: outstanding, currency: inv.currency, receipt: inv.number, idempotencyKey: key, notes: { invoiceId: inv.id, invoiceNumber: inv.number, tenantId: inv.tenantId, automatic: String(attempt) } });
+    const provider = card.provider as ProviderId;
+    const viaStripe = provider === 'STRIPE';
+    // Stripe charges a saved card directly, with no order first: our own reference stands in, and finds the charge again.
+    const order = viaStripe
+      ? { providerOrderId: `auto_${randomUUID().replace(/-/g, '')}` }
+      : await this.gateway.createChargeOrder({ amountPaise: outstanding, currency: inv.currency, receipt: inv.number, idempotencyKey: key, notes: { invoiceId: inv.id, invoiceNumber: inv.number, tenantId: inv.tenantId, automatic: String(attempt) } });
     const payment = await this.db.payment.create({
-      data: { tenantId: inv.tenantId, invoiceId: inv.id, provider: this.gateway.id, status: 'PENDING', amount, currency: inv.currency, providerOrderId: order.providerOrderId, idempotencyKey: key, method: 'card', savedCardId: card.id },
+      data: { tenantId: inv.tenantId, invoiceId: inv.id, provider, status: 'PENDING', amount, currency: inv.currency, providerOrderId: order.providerOrderId, idempotencyKey: key, method: 'card', savedCardId: card.id },
       select: { id: true },
     });
     await this.db.auditLog.create({ data: { action: 'autopay.attempt', tenantId: inv.tenantId, entityType: 'invoice', entityId: inv.id, metadata: { paymentId: payment.id, attempt, amount } } });
 
     let result: Awaited<ReturnType<PaymentGateway['chargeCard']>>;
-    if (!holder.contact) {
+    if (!holder.contact && !viaStripe) {
       result = { status: 'failed', providerPaymentId: null, failureReason: 'The organisation has no phone number, which the bank needs for automatic payments.' };
     } else {
       try {
         result = await this.gateway.chargeCard({
           customerId: card.providerCustomerId, tokenId: card.providerTokenId, providerOrderId: order.providerOrderId, amountPaise: outstanding, currency: inv.currency,
-          email: claim.email ?? holder.email, contact: holder.contact, description: `Renewal invoice ${inv.number}`, notes: { invoiceId: inv.id, invoiceNumber: inv.number },
-        });
+          email: claim.email ?? holder.email, contact: holder.contact ?? '', description: `Renewal invoice ${inv.number}`, notes: { invoiceId: inv.id, invoiceNumber: inv.number },
+        }, provider);
       } catch (e) {
         // The provider could not be reached or answered oddly. The charge may or may not have started: the order is
         // looked up later (reconciliation), and nothing is charged again while this payment is open.

@@ -110,11 +110,13 @@ const TTLS = [
                 <input id="dns-prio" class="cf-input" inputmode="numeric" formControlName="priority" [attr.aria-describedby]="describedBy('dns-prio', form.controls.priority, true)" />
               </ci-field>
             }
-            <ci-field label="TTL" for="dns-ttl" [control]="form.controls.ttl" hint="How long others may remember it.">
-              <select id="dns-ttl" class="cf-input" formControlName="ttl" [attr.aria-describedby]="describedBy('dns-ttl', form.controls.ttl, true)">
-                @for (t of ttlOptions(); track t.value) { <option [ngValue]="t.value">{{ t.label }}</option> }
-              </select>
-            </ci-field>
+            @if (!fixedTtl()) {
+              <ci-field label="TTL" for="dns-ttl" [control]="form.controls.ttl" hint="How long others may remember it.">
+                <select id="dns-ttl" class="cf-input" formControlName="ttl" [attr.aria-describedby]="describedBy('dns-ttl', form.controls.ttl, true)">
+                  @for (t of ttlOptions(); track t.value) { <option [ngValue]="t.value">{{ t.label }}</option> }
+                </select>
+              </ci-field>
+            }
           </div>
         </form>
         <ng-container actions>
@@ -143,6 +145,8 @@ export class DnsPage implements OnInit {
   /** What the DNS service accepts (it may not offer every type, or TTLs as short as ours). */
   protected readonly allowedTypes = signal<DnsType[]>(TYPES);
   protected readonly minTtl = signal(300);
+  /** Set when the service keeps one TTL for the whole zone, so there is nothing to choose. */
+  protected readonly fixedTtl = signal<number | null>(null);
   protected get types() {
     return TYPES.filter((t) => this.allowedTypes().includes(t));
   }
@@ -202,6 +206,7 @@ export class DnsPage implements OnInit {
       this.records.set(r.records);
       if (r.types?.length) this.allowedTypes.set(r.types);
       if (r.minTtl) this.minTtl.set(r.minTtl);
+      this.fixedTtl.set(r.fixedTtl ?? null);
       this.unavailable.set(false);
     } catch (e) {
       const err = toApiError(e);

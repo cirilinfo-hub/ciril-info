@@ -78,9 +78,16 @@ export function evaluateReadiness(f: ReadinessFacts): Check[] {
     } else add({ key: 'hosting', group: 'Connections', label: 'Hosting accounts', status: 'todo', detail: `The hosting provider "${h}" is not available.` });
 
     const d = f.dns.provider;
-    if (d === 'none') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'info', detail: 'Switched off: customers are told DNS is not set up yet and asked to contact you. Choose cpanel once your WHM server is connected.' });
-    else if (d === 'mock') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'todo', detail: 'Test mode: DNS changes are kept in memory and reach no real server. Choose cpanel to edit your WHM zones.' });
+    if (d === 'none') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'info', detail: 'Switched off: customers are told DNS is not set up yet and asked to contact you. Choose cpanel or plesk once your server is connected (see HOSTING.md).' });
+    else if (d === 'mock') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'todo', detail: 'Test mode: DNS changes are kept in memory and reach no real server. Choose cpanel or plesk to edit the zones on your server.' });
     else if (d === 'cpanel') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: cpanelMissing.length ? 'todo' : 'ok', detail: cpanelMissing.length ? `DNS uses cPanel but ${list(cpanelMissing)} ${cpanelMissing.length === 1 ? 'is' : 'are'} not set.` : 'Customers edit the DNS zones on your WHM server.' });
+    else if (d === 'plesk') {
+      const p = f.hosting.plesk ?? { hostSet: false, keySet: false, ipSet: false, tls: 'verify' };
+      const missing = [!p.hostSet && 'the server', !p.keySet && 'the API key'].filter(Boolean) as string[];
+      if (missing.length) add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'todo', detail: `DNS uses Plesk but ${list(missing)} ${missing.length === 1 ? 'is' : 'are'} not set.` });
+      else if (p.tls === 'skip') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'todo', detail: 'DNS uses Plesk but its security certificate is not being checked. Install a valid certificate and set PLESK_TLS=verify.' });
+      else add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'ok', detail: 'Customers edit the DNS zones on your Plesk server.' });
+    }
     else add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'todo', detail: `The DNS provider "${d}" is not available.` });
   }
   add(

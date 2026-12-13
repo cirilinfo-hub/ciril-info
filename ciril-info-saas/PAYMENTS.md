@@ -6,7 +6,7 @@ Written for whoever runs the Razorpay account and the server. Nothing here needs
 
 - **Test mode (default).** `PAYMENT_PROVIDER=mock` pays instantly and moves no money. The invoice page says "Test mode". The app **refuses to start in production** with this setting.
 - **Razorpay.** `PAYMENT_PROVIDER=razorpay`. The customer pays in Razorpay's own window (UPI, card, net banking), so card and bank details never reach our site or server.
-- **Stripe, alongside Razorpay.** Set `STRIPE_SECRET_KEY` and unpaid invoices get a second button, **Pay with an international card**, which takes the customer to Stripe's own checkout page and back. Razorpay stays the main provider (UPI, cards, net banking, saved cards).
+- **Stripe, alongside Razorpay.** Set `STRIPE_SECRET_KEY` and unpaid invoices get a second button, **Pay with an international card**, which takes the customer to Stripe's own checkout page and back. Razorpay stays the main provider (UPI, cards, net banking, saved cards). Cards can be saved at Stripe as well.
 
 ## How a Razorpay payment flows
 
@@ -64,7 +64,8 @@ Things that need a person are flagged to staff with billing access (bell in the 
 3. **Developers > Webhooks > Add endpoint**: URL `https://<your API address>/api/v1/webhooks/stripe`, events
    **checkout.session.completed**, **checkout.session.async_payment_succeeded**, **checkout.session.async_payment_failed**,
    **checkout.session.expired**, **charge.dispute.created**, **charge.dispute.updated**, **charge.dispute.closed**,
-   **charge.dispute.funds_withdrawn**. Copy its **Signing secret** (`whsec_...`).
+   **charge.dispute.funds_withdrawn**, **payment_intent.succeeded**, **payment_intent.payment_failed** (the last two are
+   for automatic charges to saved cards). Copy its **Signing secret** (`whsec_...`).
 4. Put both in the server's `.env` only, keep `PAYMENT_PROVIDER=razorpay`, and restart the API and the worker:
 
    ```
@@ -78,8 +79,25 @@ How it behaves: each click makes a new Stripe Checkout Session for the exact amo
 when Stripe says the session is paid, either when the customer comes back (we ask Stripe ourselves) or through the
 signed webhook; the amount and currency must match. A session nobody paid is looked up after ten minutes, and closed
 when Stripe expires it. Refunds of a Stripe payment go back through Stripe, and Stripe chargebacks appear under
-**Admin > Chargebacks** like Razorpay's. A card paid with Stripe is not saved for automatic renewals (those stay with
-Razorpay). Tested against a pretend Stripe only.
+**Admin > Chargebacks** like Razorpay's. Tested against a pretend Stripe only.
+
+### Cards saved at Stripe
+
+With Stripe connected there is nothing more to switch on. A customer can tick **Save this card** while paying with their
+international card, or add one without paying under **Invoices > Add an international card** (Stripe's own page; nothing
+is charged). Renewal invoices are then charged as described under "Saved cards and automatic renewal payments" below,
+with these differences:
+
+- No phone number or Razorpay approval is needed, and it works in any currency the organisation is billed in.
+- The `CARD_AUTOPAY_MAX_AMOUNT` limit applies only to organisations billed in rupees. Others have no limit.
+- A bank can insist that the customer confirms a charge in person. That charge fails, nothing is taken, and the customer
+  is asked to pay the invoice themselves (it is retried like any other declined charge). Cards issued in India are likely
+  to do this.
+- An organisation has one saved card in use at a time, at either provider; saving another replaces it.
+
+**Not yet tried against real Stripe.** Before relying on it, with test keys: save a card both ways, let a renewal be
+charged, and try Stripe's test card that requires authentication (4000 0027 6000 3184). The terms your customers agree
+to should say that a saved card is charged for renewals.
 
 ## Saved cards and automatic renewal payments
 
@@ -138,6 +156,5 @@ Staff with refund permission refund from the invoice. With Razorpay this calls R
 
 ## Not built yet
 
-- Saved cards and automatic renewals through Stripe (they work through Razorpay).
-- Saving a card without paying an invoice (a card is saved while paying one).
+- Saving a card with Razorpay without paying an invoice (it is saved while paying one; Stripe can do both).
 - Sending chargeback evidence from our admin portal (it is done in Razorpay's dashboard).

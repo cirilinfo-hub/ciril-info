@@ -69,6 +69,7 @@ export class PaymentWebhookService {
     if (event.type === 'ignored') return null;
     if (event.type === 'dispute.updated') return event.dispute ? this.disputes.apply(event.dispute, providerId) : 'no dispute';
     if (event.type === 'token.updated') return event.tokenId && event.tokenState ? this.cards.applyState(event.tokenId, event.tokenState, event.failureReason) : 'no token';
+    if (event.type === 'card.setup') return event.providerOrderId ? this.cards.setupFinished(event.providerOrderId, event.customerId ?? null) : 'no page reference';
     if (!event.providerOrderId) return 'no order reference';
     const payment = await this.db.payment.findFirst({ where: { provider: providerId, providerOrderId: event.providerOrderId }, select: { id: true } });
     // An order we never created (the provider account may serve other things): nothing to do, and nothing to retry.

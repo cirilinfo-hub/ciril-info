@@ -33,8 +33,31 @@ export interface AdminJob {
 
 export interface AdminHostingDetail extends Omit<AdminHostingRow, 'lastJob'> {
   plan: { id: string; name: string; panelPackage: string | null };
-  server: { name: string; hostname: string } | null;
+  server: { id: string; name: string; hostname: string } | null;
   jobs: AdminJob[];
+  /** The latest move to another server, if there has been one. */
+  move: AdminHostingMoveInfo | null;
+}
+
+export interface AdminHostingMoveInfo {
+  id: string;
+  status: 'CREATING' | 'COPYING' | 'COMPLETED' | 'CANCELLED';
+  errorMessage: string | null;
+  oldUsername: string;
+  newUsername: string;
+  createdAt: string;
+  finishedAt: string | null;
+  fromServer: { id: string; name: string };
+  toServer: { id: string; name: string; ipAddress: string };
+}
+
+export interface AdminServerOption {
+  id: string;
+  name: string;
+  status: string;
+  credentialsSet: boolean;
+  accounts: number;
+  maxAccounts: number;
 }
 
 /** Admin-portal hosting. */
@@ -57,6 +80,21 @@ export class AdminHostingApi {
   }
   cannotComplete(id: string, jobId: string, reason: string) {
     return firstValueFrom(this.http.post<AdminHostingDetail>(`${this.base}/${id}/jobs/${jobId}/cannot-complete`, { reason }));
+  }
+  servers() {
+    return firstValueFrom(this.http.get<{ inUse: boolean; data: AdminServerOption[] }>(`${this.base}-servers`));
+  }
+  startMove(id: string, serverId: string) {
+    return firstValueFrom(this.http.post<AdminHostingDetail>(`${this.base}/${id}/move`, { serverId }));
+  }
+  retryMove(id: string) {
+    return firstValueFrom(this.http.post<AdminHostingDetail>(`${this.base}/${id}/move/retry`, {}));
+  }
+  confirmMove(id: string) {
+    return firstValueFrom(this.http.post<AdminHostingDetail>(`${this.base}/${id}/move/confirm`, {}));
+  }
+  cancelMove(id: string) {
+    return firstValueFrom(this.http.post<AdminHostingDetail>(`${this.base}/${id}/move/cancel`, {}));
   }
   suspend(id: string, reason: string) {
     return firstValueFrom(this.http.post<AdminHostingDetail>(`${this.base}/${id}/suspend`, { reason }));

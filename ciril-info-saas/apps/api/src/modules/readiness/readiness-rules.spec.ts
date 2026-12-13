@@ -56,6 +56,12 @@ describe('hosting and DNS', () => {
     expect(get(c, 'dns').status).toBe('todo');
   });
   it('treats switched-off DNS as information, since a launch can happen before a DNS server exists', () => expect(get(run({ dns: { provider: 'none' } }), 'dns')).toMatchObject({ status: 'info', detail: expect.stringContaining('Switched off') }));
+  it('reports DNS on Plesk by its own settings, whatever creates the hosting accounts', () => {
+    const plesk = (over: object) => run({ dns: { provider: 'plesk' }, hosting: { provider: 'manual', plesk: { hostSet: true, keySet: true, ipSet: false, tls: 'verify', ...over } } });
+    expect(get(plesk({}), 'dns')).toMatchObject({ status: 'ok', detail: expect.stringContaining('Plesk') });
+    expect(get(plesk({ hostSet: false, keySet: false }), 'dns')).toMatchObject({ status: 'todo', detail: expect.stringContaining('the server and the API key') });
+    expect(get(plesk({ tls: 'skip' }), 'dns')).toMatchObject({ status: 'todo', detail: expect.stringContaining('certificate') });
+  });
   it('treats manual hosting as information, not a problem', () => expect(get(run({ hosting: { provider: 'manual' } }), 'hosting').status).toBe('info'));
   it('names what is missing from the cPanel settings', () => {
     const c = run({ cpanel: { hostSet: false, userSet: true, tokenSet: false, tls: 'verify' } });

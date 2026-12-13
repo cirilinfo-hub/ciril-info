@@ -116,7 +116,7 @@ export interface WebhookEvent {
   eventId: string;
   /** The provider's own name for it, kept for the audit trail. */
   rawType: string;
-  type: 'payment.succeeded' | 'payment.failed' | 'token.updated' | 'dispute.updated' | 'ignored';
+  type: 'payment.succeeded' | 'payment.failed' | 'token.updated' | 'dispute.updated' | 'card.setup' | 'ignored';
   providerOrderId: string | null;
   providerPaymentId: string | null;
   amountPaise: number | null;
@@ -126,6 +126,8 @@ export interface WebhookEvent {
   /** token.updated only: the saved card and what happened to it. */
   tokenId?: string | null;
   tokenState?: SavedCardInfo['state'];
+  /** card.setup only: whose card was entered (without a payment); providerOrderId is the page they entered it on. */
+  customerId?: string | null;
   /** dispute.updated only: the chargeback as the provider describes it now. */
   dispute?: ProviderDispute;
 }

@@ -14,17 +14,23 @@ export class MailService {
   constructor(private readonly db: PlatformPrisma) {}
 
   async enqueue(message: EmailMessage, tx?: Tx, tenantId?: string | null): Promise<void> {
+    await this.enqueueMany([message], tx, tenantId);
+  }
+
+  /** The same, for one message to many people, in a single insert. */
+  async enqueueMany(messages: readonly EmailMessage[], tx?: Tx, tenantId?: string | null): Promise<void> {
+    if (!messages.length) return;
     const client = tx ?? this.db;
     // createMany issues no RETURNING clause: the customer-facing DB role may only
     // INSERT into outbox_events (it cannot read the queue), so create() would fail.
     await client.outboxEvent.createMany({
-      data: {
+      data: messages.map((message) => ({
         tenantId: tenantId ?? null,
         type: EMAIL_SEND_EVENT,
         aggregateType: 'email',
         aggregateId: randomUUID(),
         payload: message as unknown as Prisma.InputJsonValue,
-      },
+      })),
     });
   }
 }

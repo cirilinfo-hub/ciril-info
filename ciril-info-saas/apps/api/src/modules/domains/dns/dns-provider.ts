@@ -1,6 +1,6 @@
 import type { DnsRecordInput, DnsType } from './dns-rules.js';
 
-export type DnsProviderId = 'MOCK' | 'CPANEL' | 'NONE' | 'RESELLERCLUB';
+export type DnsProviderId = 'MOCK' | 'CPANEL' | 'PLESK' | 'NONE' | 'RESELLERCLUB';
 
 /**
  * Where a domain's DNS zone lives. The zone itself is the source of truth: we read it, and change it one record at a time.
@@ -11,6 +11,8 @@ export interface DnsProvider {
   readonly id: DnsProviderId;
   /** The shortest TTL the DNS service accepts, when longer than our own minimum; shorter ones are raised to it. */
   readonly minTtl?: number;
+  /** Set when the service keeps one TTL for a whole zone: every record has this one, and it cannot be changed. */
+  readonly fixedTtl?: number;
   /** The record types the DNS service supports, when not all of ours. */
   readonly types?: readonly DnsType[];
   list(domain: string): Promise<DnsRecordInput[]>;

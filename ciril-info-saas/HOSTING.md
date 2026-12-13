@@ -58,6 +58,10 @@ Customers can add, change and delete DNS records for a registered domain from **
 
 To use your WHM server's zones, set `DNS_PROVIDER=cpanel` (it uses the same `CPANEL_*` settings as hosting) and give the API token the DNS zone editing privilege (WHM lists it with the DNS functions). Production refuses `DNS_PROVIDER=mock`.
 
+To use your Plesk server's zones, set `DNS_PROVIDER=plesk` (it uses the same `PLESK_HOST`, `PLESK_PORT`, `PLESK_API_KEY` and `PLESK_TLS` settings as hosting) through Plesk's XML API. Two limits: SRV and CAA records are not offered, and Plesk keeps one TTL for the whole zone, so customers are not asked for one. Plesk has no way to change a record, so an edit deletes it and adds the new one; if the new one is refused, the old one is put back.
+
+- **Not yet tried against a real Plesk.** It is tested only against a pretend server. Add, change and delete one record of each type on a test domain before relying on it.
+
 - The domain's own name servers are shown but cannot be changed. The zone's start-of-authority record is hidden.
 - If the domain has no zone on the panel (it is registered with us but not hosted there), the page says DNS is not set up yet and asks the customer to contact you.
 - WHM addresses records by line number, and line numbers move when the zone changes, so each record is found again by its content just before it is edited or removed. If someone else changed it first, the customer is asked to reload.
@@ -86,8 +90,8 @@ username, emailed by Plesk so the customer can sign in and set a password) ownin
    webspace off, restoring switches it on, a plan change switches the service plan, and removal deletes the
    subscription and its customer.
 
-DNS editing for customers is built for cPanel only: with Plesk, set `DNS_PROVIDER=none` (DNS is managed in Plesk).
-Tested against a pretend Plesk only.
+For customers to edit DNS records on this server, set `DNS_PROVIDER=plesk` (see "DNS records" above), or `none` to
+leave DNS to your team in Plesk. Tested against a pretend Plesk only.
 
 ## FASTPANEL
 
@@ -144,8 +148,25 @@ With `HOSTING_PROVIDER=servers`, the servers are listed in **Admin > Hosting ser
    working.
 
 If no active server has room, the set-up goes to staff with a reason ("Add a server or raise a server's account limit").
-Customer DNS editing still uses the single WHM server in `CPANEL_*` (`DNS_PROVIDER=cpanel`), or set `DNS_PROVIDER=none`.
+Customer DNS editing still uses one server only: the WHM server in `CPANEL_*` (`DNS_PROVIDER=cpanel`) or the Plesk server in `PLESK_*` (`DNS_PROVIDER=plesk`). Or set `DNS_PROVIDER=none`.
+
+## Moving an account to another server
+
+In **Admin > Hosting**, open an active account, pick a server and press **Start move**. The app creates the account on that
+server with the plan's package; the old one keeps serving the website.
+
+1. Copy the files, databases and mail yourself, from the old username to the new one (both are shown). The app does not
+   copy data.
+2. Point the domain's DNS at the new server's IP (shown) and check the website works there. The app does not change DNS
+   records that already exist.
+3. Press **Switch over**. The app manages the new account from then on, suspends the old one and tells the customer. The
+   customer's control panel login is different on the new server.
+
+**Cancel move** before switching removes the new account, with anything copied into it. If the creation failed, nothing on
+the other server is removed: check it by hand, then press **Try again** or cancel. If the old server cannot be reached at
+the switch, the move still completes and tells you to suspend the old account there yourself. Remove the old account from
+the old server by hand when you no longer need it.
 
 ## Not built yet
 
-Moving an existing account from one server to another. DNS for domains that are registered with us but not hosted on the panel (their DNS lives at the registrar) waits for the registrar adapter.
+DNS for domains that are registered with us but not hosted on the panel (their DNS lives at the registrar) waits for the registrar adapter.

@@ -114,13 +114,16 @@ import { countryOf } from '../../core/markets/markets';
             <div class="cf-alert cf-alert-info no-print" style="margin-top:var(--space-4)" data-testid="auto-pay"><ci-icon name="card" /><span>This invoice will be charged to your {{ ap.card }} on {{ ap.on | date: 'd MMM y' }}. You do not need to do anything, or you can pay it now.</span></div>
           }
           @if (auth.can('billing:pay')) {
+            @if (i.credit) {
+              <div class="cf-alert cf-alert-info no-print" style="margin-top:var(--space-4)" data-testid="account-credit"><ci-icon name="info" /><span>You have {{ fmt(i.credit, i.currency) }} account credit. It comes off first, and you are charged only what is left.</span></div>
+            }
             <div class="pay no-print">
               <button type="button" class="cf-btn cf-btn-primary" [disabled]="busy()" (click)="pay()">{{ busy() ? 'Processing…' : (i.testMode ? 'Pay ' + fmt(due(i), i.currency) + ' (test)' : 'Pay ' + fmt(due(i), i.currency)) }}</button>
               @if (i.stripe) {
                 <button type="button" class="cf-btn cf-btn-secondary" [disabled]="busy()" (click)="payWithStripe()">Pay with an international card</button>
               }
-              @if (i.cards?.available && !i.cards?.saved) {
-                <label class="cf-check"><input type="checkbox" [checked]="saveCard()" (change)="saveCard.set($any($event.target).checked)" /><span>Save this card and pay renewals automatically</span></label>
+              @if ((i.cards?.available || i.stripe) && !i.cards?.saved) {
+                <label class="cf-check"><input type="checkbox" [checked]="saveCard()" (change)="saveCard.set($any($event.target).checked)" /><span>{{ i.cards?.available ? 'Save this card and pay renewals automatically' : 'Save my international card and pay renewals automatically' }}</span></label>
               }
             </div>
             @if (saveCard()) { <p class="cf-help no-print">You will pay by card. We charge it only for renewal invoices, a day before they are due, and email you the amount and date first. You can switch this off or remove the card under Invoices.</p> }
@@ -168,7 +171,7 @@ import { countryOf } from '../../core/markets/markets';
           <h2 id="pay-h" class="ts-heading-5">Payments</h2>
           <ul class="pays">
             @for (p of i.payments; track p.id) {
-              <li>{{ p.createdAt | date: 'd MMM y, h:mm a' }} · {{ fmt(p.amount, i.currency) }} · {{ p.status === 'SUCCEEDED' ? 'Succeeded' : p.status === 'FAILED' ? 'Failed' : p.status }}@if (p.failureReason) { ({{ p.failureReason }}) }</li>
+              <li>{{ p.createdAt | date: 'd MMM y, h:mm a' }} · {{ fmt(p.amount, i.currency) }}@if (p.provider === 'CREDIT') { account credit } · {{ p.status === 'SUCCEEDED' ? 'Succeeded' : p.status === 'FAILED' ? 'Failed' : p.status }}@if (p.failureReason) { ({{ p.failureReason }}) }</li>
             }
           </ul>
         </section>
@@ -234,7 +237,7 @@ export class InvoiceDetailPage implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const r = await this.api.pay(i.id, { idempotencyKey: `${this.key}-stripe-${Date.now()}`, gateway: 'STRIPE' });
+      const r = await this.api.pay(i.id, { idempotencyKey: `${this.key}-stripe-${Date.now()}`, gateway: 'STRIPE', ...(this.saveCard() ? { saveCard: true } : {}) });
       if (r.action === 'REDIRECT' && r.redirectUrl) {
         window.location.assign(r.redirectUrl);
         return;
@@ -305,8 +308,9 @@ export class InvoiceDetailPage implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      // Saving the card is a different checkout (card only), so it gets its own key.
-      let r = await this.api.pay(i.id, { idempotencyKey: this.saveCard() ? `${this.key}-card` : this.key, ...(this.saveCard() ? { saveCard: true } : {}) });
+      // Saving the card is a different checkout (card only), so it gets its own key. Outside rupees only Stripe saves cards.
+      const save = this.saveCard() && Boolean(i.cards?.available);
+      let r = await this.api.pay(i.id, { idempotencyKey: save ? `${this.key}-card` : this.key, ...(save ? { saveCard: true } : {}) });
       if (r.action === 'CHECKOUT' && r.checkout) {
         const result = await openRazorpayCheckout(r.checkout);
         if (result.kind === 'dismissed') {

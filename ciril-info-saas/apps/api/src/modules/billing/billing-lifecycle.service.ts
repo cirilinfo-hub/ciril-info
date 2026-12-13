@@ -161,8 +161,8 @@ export class BillingLifecycleService {
       });
 
       // With a saved card and automatic payments on, this email is also the advance notice of the charge: card, amount, date.
-      const card = this.gateway.savesCards ? await tx.savedCard.findFirst({ where: { tenantId: sub.tenantId, provider: this.gateway.id, status: 'ACTIVE', autoPay: true }, select: { network: true, last4: true, maxAmount: true } }) : null;
-      const autoPay = card && toPaise(invoice.total.toString()) <= toPaise(card.maxAmount.toString()) ? { card: cardLabel(card), date: autoChargeDate(now, invoice.dueAt!).toISOString().slice(0, 10) } : undefined;
+      const card = await tx.savedCard.findFirst({ where: { tenantId: sub.tenantId, provider: { in: this.gateway.cardProviders() }, status: 'ACTIVE', autoPay: true }, select: { network: true, last4: true, maxAmount: true } });
+      const autoPay = card && (!card.maxAmount || toPaise(invoice.total.toString()) <= toPaise(card.maxAmount.toString())) ? { card: cardLabel(card), date: autoChargeDate(now, invoice.dueAt!).toISOString().slice(0, 10) } : undefined;
       await this.notifyOwners(tx, sub.tenantId, { type: 'invoice.renewal', title: `Renewal invoice ${invoice.number}`, body: autoPay ? `Due ${invoice.dueAt!.toISOString().slice(0, 10)}. It will be charged to your ${autoPay.card} on ${autoPay.date}.` : `Due ${invoice.dueAt!.toISOString().slice(0, 10)}`, link: `/invoices/${invoice.id}` });
       await this.mail.enqueue(
         { template: 'renewal-invoice', to: account.billingEmail, data: { number: invoice.number, total: `${sub.currency} ${invoice.total.toString()}`, dueDate: invoice.dueAt!.toISOString().slice(0, 10), link: `${this.portalUrl}/invoices/${invoice.id}`, ...(autoPay ? { autoPay } : {}) } },
@@ -256,7 +256,7 @@ export class BillingLifecycleService {
           const sub = await tx.subscription.findUnique({ where: { id }, select: { id: true, tenantId: true, status: true, createdAt: true } });
           if (!sub || sub.status !== 'PENDING' || sub.createdAt >= cutoff) return false;
           // Never cancel an order that has money on it.
-          if (await tx.payment.count({ where: { invoice: { subscriptionId: id }, status: 'SUCCEEDED' } })) return false;
+          if (await tx.payment.count({ where: { invoice: { subscriptionId: id }, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) return false;
           await tx.subscription.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: now, autoRenew: false } });
           await tx.invoice.updateMany({ where: { subscriptionId: id, status: { in: UNPAID } }, data: { status: 'VOID', voidedAt: now } });
           await tx.subscriptionHistory.create({
@@ -300,7 +300,7 @@ export class BillingLifecycleService {
           const inv = await tx.invoice.findUnique({ where: { id: invoiceId }, select: { status: true } });
           if (!d || (d.status !== 'PENDING_REGISTRATION' && d.status !== 'PENDING_TRANSFER') || d.createdAt >= cutoff || !inv || !UNPAID.includes(inv.status)) return false;
           // Never withdraw an order that has money on it.
-          if (await tx.payment.count({ where: { invoiceId, status: 'SUCCEEDED' } })) return false;
+          if (await tx.payment.count({ where: { invoiceId, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) return false;
           await tx.invoice.update({ where: { id: invoiceId }, data: { status: 'VOID', voidedAt: now } });
           if (transfer) await tx.domainTransfer.update({ where: { id: transfer.id }, data: { status: 'CANCELLED', authCodeEnc: null } });
           await tx.domain.update({ where: { id: c.id }, data: { status: 'CANCELLED' } });

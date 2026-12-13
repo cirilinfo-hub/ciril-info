@@ -158,6 +158,13 @@ describe('Saved cards and automatic renewal payments (e2e)', () => {
       expect(fake.deletedTokens).toContain(`token_old_${tag}`);
     });
 
+    it('without Stripe there is no adding a card outside a payment', async () => {
+      const w = await newCustomer('nostripe');
+      const r = await http().post(api('billing/saved-card/setup')).set(auth(w)).expect(409);
+      expect(r.body.error.code).toBe('STRIPE_NOT_AVAILABLE');
+      expect((await http().get(api('billing/saved-card')).set(auth(w)).expect(200)).body).toMatchObject({ available: true, stripe: false });
+    });
+
     it('a card is not saved without a phone number, which banks need', async () => {
       const w = await newCustomer('nophone', null);
       const o = await order(w);

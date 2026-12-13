@@ -104,25 +104,30 @@ export class PaymentGateway {
     return this.provider.checkoutParams?.(orderId, saveCard) ?? {};
   }
 
-  private cards() {
-    const p = this.provider;
-    if (!this.savesCards || !p.ensureCustomer || !p.cardForPayment || !p.card || !p.removeCard || !p.chargeCard || !p.createOrder) throw notAvailable();
+  /** The providers whose saved cards can be charged: the main one when it saves cards, and Stripe when connected. */
+  cardProviders(): ProviderId[] {
+    return [...(this.savesCards ? [this.provider.id] : []), ...(this.stripe ? ['STRIPE' as const] : [])];
+  }
+
+  private cards(providerId: ProviderId = this.provider.id) {
+    const p: PaymentProvider | null = providerId === 'STRIPE' ? this.stripe : this.savesCards && providerId === this.provider.id ? this.provider : null;
+    if (!p?.ensureCustomer || !p.cardForPayment || !p.card || !p.removeCard || !p.chargeCard || !p.createOrder) throw notAvailable();
     return p as Required<Pick<PaymentProvider, 'ensureCustomer' | 'cardForPayment' | 'card' | 'removeCard' | 'chargeCard' | 'createOrder'>>;
   }
-  ensureCustomer(h: CardHolder): Promise<string> {
-    return this.cards().ensureCustomer(h);
+  ensureCustomer(h: CardHolder, providerId?: ProviderId): Promise<string> {
+    return this.cards(providerId).ensureCustomer(h);
   }
-  cardForPayment(customerId: string, paymentId: string): Promise<SavedCardInfo | null> {
-    return this.cards().cardForPayment(customerId, paymentId);
+  cardForPayment(customerId: string, paymentId: string, providerId?: ProviderId): Promise<SavedCardInfo | null> {
+    return this.cards(providerId).cardForPayment(customerId, paymentId);
   }
   card(customerId: string, tokenId: string): Promise<SavedCardInfo | null> {
     return this.cards().card(customerId, tokenId);
   }
-  removeCard(customerId: string, tokenId: string): Promise<void> {
-    return this.cards().removeCard(customerId, tokenId);
+  removeCard(customerId: string, tokenId: string, providerId?: ProviderId): Promise<void> {
+    return this.cards(providerId).removeCard(customerId, tokenId);
   }
-  chargeCard(req: CardChargeRequest): Promise<CardChargeResult> {
-    return this.cards().chargeCard(req);
+  chargeCard(req: CardChargeRequest, providerId?: ProviderId): Promise<CardChargeResult> {
+    return this.cards(providerId).chargeCard(req);
   }
 
   verifyCheckout(c: CheckoutConfirmation): boolean {

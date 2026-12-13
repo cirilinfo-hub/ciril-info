@@ -10,6 +10,7 @@ import { PageHead } from '../../../shared/components/page-head';
 import { HOSTING_STATUS, type HostingStatus } from '../../customer/hosting.api';
 import { type AdminHostingDetail, type AdminHostingRow, type AdminJob, AdminHostingApi } from '../admin-hosting.api';
 import { AdminPage } from '../shared/admin-page';
+import { AdminHostingMove } from './hosting-move';
 
 const FILTERS: { key: HostingStatus | ''; label: string }[] = [
   { key: '', label: 'All' },
@@ -21,7 +22,7 @@ const FILTERS: { key: HostingStatus | ''; label: string }[] = [
 
 @Component({
   selector: 'ci-admin-hosting',
-  imports: [DatePipe, ReactiveFormsModule, Dialog, Field, Icon, PageHead],
+  imports: [DatePipe, ReactiveFormsModule, AdminHostingMove, Dialog, Field, Icon, PageHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     form { display: grid; gap: var(--space-4); }
@@ -94,6 +95,7 @@ const FILTERS: { key: HostingStatus | ''; label: string }[] = [
           <dt>Panel account</dt><dd>{{ d.panelUsername ?? 'Not created yet' }}@if (d.server) { on {{ d.server.name }} }</dd>
           @if (d.provisionedAt) { <dt>Created</dt><dd>{{ d.provisionedAt | date: 'd MMM y, h:mm a' }}</dd> }
         </dl>
+        <ci-admin-hosting-move [account]="d" [canWrite]="canWrite()" (changed)="moved($event)" />
         <h3 class="ts-heading-6">Work done on this account</h3>
         <table class="inner">
           <thead><tr><th scope="col">What</th><th scope="col">Result</th><th scope="col">Tries</th><th scope="col">When</th><th scope="col"><span class="cx-sr">Actions</span></th></tr></thead>
@@ -312,6 +314,11 @@ export class AdminHostingPage extends AdminPage implements OnInit {
       this.toast.set('The job was queued again.');
       await this.load();
     }
+  }
+
+  protected moved(d: AdminHostingDetail) {
+    this.detail.set(d);
+    return this.load();
   }
 
   protected openSuspend() {

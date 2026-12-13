@@ -13,6 +13,8 @@ export class RegisterDto {
   @ApiProperty({ minLength: 10 }) @IsString() @MinLength(10, { message: 'Use at least 10 characters.' }) @MaxLength(128) password!: string;
   @ApiProperty({ description: 'Business or organisation name' }) @Transform(trim) @IsString() @Length(2, 160) organisationName!: string;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @Matches(/^\+?[0-9 ()-]{6,24}$/, { message: 'Enter a valid phone number.' }) phone?: string;
+  /** The code from a referral link, when the person came through one. An unknown code is ignored. */
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(32) referralCode?: string;
   /** Where the organisation is: IN, US, CA or AU (default IN). Sets the currency it is billed in. */
   @ApiPropertyOptional({ enum: COUNTRY_CODES, default: 'IN' }) @IsOptional() @IsIn(COUNTRY_CODES, { message: 'Choose a country we serve.' }) country?: CountryCode;
   @ApiProperty({ description: 'Must be true: accepts the Terms and Privacy Policy' })

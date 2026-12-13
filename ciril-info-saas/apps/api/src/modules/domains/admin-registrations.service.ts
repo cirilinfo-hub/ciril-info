@@ -240,7 +240,9 @@ export class AdminRegistrationsService {
       const pending = await tx.domainRenewal.findMany({ where: { domainId: id, status: 'PENDING' }, select: { id: true, invoiceId: true, invoice: { select: { status: true } } } });
       for (const p of pending) {
         await tx.domainRenewal.update({ where: { id: p.id }, data: { status: 'CANCELLED', failureReason: 'The domain was transferred to another registrar.' } });
-        if (['ISSUED', 'OVERDUE'].includes(p.invoice.status)) await tx.invoice.update({ where: { id: p.invoiceId }, data: { status: 'VOID', voidedAt: now } });
+        // An invoice with money on it stays for staff to sort out. Account credit is not money: voiding returns it.
+        const paid = await tx.payment.count({ where: { invoiceId: p.invoiceId, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } });
+        if (!paid && ['ISSUED', 'OVERDUE', 'PARTIALLY_PAID'].includes(p.invoice.status)) await tx.invoice.update({ where: { id: p.invoiceId }, data: { status: 'VOID', voidedAt: now } });
       }
     });
     await this.audit.record({ action: 'domain.transferred_out', actorId: actor?.id ?? null, tenantId: d.tenant.id, entityType: 'domain', entityId: id, metadata: { name: d.name }, meta });

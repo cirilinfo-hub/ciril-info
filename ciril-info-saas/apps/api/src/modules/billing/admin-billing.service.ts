@@ -178,7 +178,8 @@ export class AdminBillingService {
       if (!UNPAID.includes(inv.status)) {
         throw new ConflictException({ code: 'INVOICE_NOT_VOIDABLE', message: inv.status === 'VOID' ? 'This invoice is already void.' : 'Only an unpaid invoice can be voided. Use a refund for a paid one.' });
       }
-      if (await tx.payment.count({ where: { invoiceId: id, status: 'SUCCEEDED' } })) {
+      // Account credit is not money: voiding gives it back.
+      if (await tx.payment.count({ where: { invoiceId: id, status: 'SUCCEEDED', provider: { not: 'CREDIT' } } })) {
         throw new ConflictException({ code: 'INVOICE_HAS_PAYMENT', message: 'This invoice has a payment on it, so it cannot be voided.' });
       }
       await tx.invoice.update({ where: { id }, data: { status: 'VOID', voidedAt: new Date() } });
@@ -237,7 +238,8 @@ export class AdminBillingService {
     try {
       // A payment that was recorded by hand reached you outside the gateway, so there is nothing for the gateway to reverse: the
       // refund is recorded here and you return the money yourself (bank transfer, UPI, cheque).
-      result = started.payment.provider === 'MANUAL'
+      // Refunding account credit moves no money either: the refund itself gives the credit back.
+      result = started.payment.provider === 'MANUAL' || started.payment.provider === 'CREDIT'
         ? { ok: true, providerRefundId: null, failureReason: null }
         : await this.gateway.refund({ provider: started.payment.provider, providerPaymentId: started.payment.providerPaymentId, amountPaise: started.wanted, currency: started.inv.currency, idempotencyKey: started.refundId });
     } catch (e) {

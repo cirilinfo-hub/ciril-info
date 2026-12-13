@@ -28,6 +28,10 @@ export class CannotCompleteDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(3, 255, { message: 'Give a reason of 3 to 255 characters.' }) reason!: string;
 }
 
+export class MoveHostingDto {
+  @ApiProperty({ description: 'The server to move the account to.' }) @IsUUID('4') serverId!: string;
+}
+
 export class SuspendDto {
   @ApiProperty() @Transform(trim) @IsString() @Length(3, 255, { message: 'Give a reason of 3 to 255 characters.' }) @MaxLength(255) reason!: string;
 }

@@ -88,6 +88,13 @@ describe('validateEnv: cPanel', () => {
   });
 });
 
+describe('validateEnv: Plesk DNS', () => {
+  it('needs the server and key, but not the shared address that only hosting uses', () => {
+    expect(() => validateEnv({ ...base, DNS_PROVIDER: 'plesk' })).toThrow(/PLESK_HOST[\s\S]*required when DNS_PROVIDER=plesk/);
+    expect(() => validateEnv({ ...base, DNS_PROVIDER: 'plesk', PLESK_HOST: 'h', PLESK_API_KEY: 'k' })).not.toThrow();
+  });
+});
+
 describe('validateEnv: test-only switches', () => {
   it('refuses to disable rate limiting in production', () => {
     expect(() =>
