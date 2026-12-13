@@ -55,6 +55,12 @@ describe('hosting and DNS', () => {
     expect(get(c, 'hosting').status).toBe('todo');
     expect(get(c, 'dns').status).toBe('todo');
   });
+  it("knows ResellerClub's free DNS, which only the live environment makes real", () => {
+    const dns = (env: string) => get(run({ dns: { provider: 'resellerclub' }, registrar: { provider: 'resellerclub', resellerclub: { env, keySet: true, nameserversSet: false } } }), 'dns');
+    expect(dns('live')).toMatchObject({ status: 'ok', detail: expect.stringContaining('ResellerClub') });
+    expect(dns('test')).toMatchObject({ status: 'todo', detail: expect.stringContaining('RESELLERCLUB_ENV=live') });
+  });
+
   it('treats switched-off DNS as information, since a launch can happen before a DNS server exists', () => expect(get(run({ dns: { provider: 'none' } }), 'dns')).toMatchObject({ status: 'info', detail: expect.stringContaining('Switched off') }));
   it('reports DNS on Plesk by its own settings, whatever creates the hosting accounts', () => {
     const plesk = (over: object) => run({ dns: { provider: 'plesk' }, hosting: { provider: 'manual', plesk: { hostSet: true, keySet: true, ipSet: false, tls: 'verify', ...over } } });
