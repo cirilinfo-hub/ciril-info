@@ -165,7 +165,7 @@
   }
   .mx-nav-pill { top: 50%; height: 34px; margin-top: -17px; border-radius: var(--radius-pill); background: #fff; opacity: 0; z-index: -1; }
   .cx-nav[data-mx-hover] .mx-nav-pill { opacity: .08; }
-  .mx-nav-line { bottom: 6px; height: 2px; border-radius: var(--radius-pill); background: linear-gradient(90deg, #B99BFF, #FF4FC8); }
+  .mx-nav-line { bottom: 6px; height: 2px; border-radius: var(--radius-pill); background: #FFB800; }
 }
 // Without the hover layer, each link's own underline stays in charge.
 @media not ((hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)) {

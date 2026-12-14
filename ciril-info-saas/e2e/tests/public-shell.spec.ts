@@ -56,6 +56,8 @@ test.describe('Public website shell', () => {
     const sheet = page.getByRole('navigation', { name: 'Mobile' });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole('link', { name: /Home/ })).toBeFocused();
+    // The sheet fills the screen: it once collapsed to the first link, sized against the blurred header.
+    await expect(sheet.getByRole('link', { name: /Contact/ })).toBeInViewport();
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();

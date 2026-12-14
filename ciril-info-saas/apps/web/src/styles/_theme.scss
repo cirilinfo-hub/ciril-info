@@ -74,7 +74,7 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-header:after { background: linear-gradient(90deg, var(--violet-500), var(--peri-400), var(--orchid-400)); }
 .cx-header .cx-navlink { color: rgba(255, 255, 255, .78); letter-spacing: .06em; }
 .cx-header .cx-navlink:hover, .cx-header .cx-navlink[aria-current='page'] { color: #fff; }
-.cx-header .cx-navlink:after { background: linear-gradient(90deg, #B99BFF, #FF4FC8); }
+.cx-header .cx-navlink:after { background: #FFB800; }
 .cx-header .cf-btn-tertiary { color: #fff; }
 .cx-header .cf-btn-tertiary:hover { background: rgba(255, 255, 255, .1); }
 .cx-header .cf-iconbtn { background: rgba(255, 255, 255, .1); color: #fff; }
@@ -90,10 +90,12 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-header .ci-cur option { color: var(--ink-900); }
 .cx-header :where(a, button, select):focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(224, 91, 240, .7); }
 // Mobile sheet
-.cx-header .cx-sheet { background: var(--navy); color: #fff; }
+.cx-header // The header's blur makes it the containing block for this fixed sheet, so top/bottom would size it against the
+// 64px header. Give it the screen height instead (vh first for browsers without dvh).
+.cx-sheet { background: var(--navy); color: #fff; bottom: auto; height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h)); }
 .cx-header .cx-sheet a.cx-sheetlink { color: #fff; }
-.cx-header .cx-sheet a.cx-sheetlink .cf-icon { color: #B99BFF; }
-.cx-header .cx-sheet a.cx-sheetlink[aria-current='page'] { background: rgba(185, 155, 255, .16); color: #fff; }
+.cx-header .cx-sheet a.cx-sheetlink .cf-icon { color: #FFB800; }
+.cx-header .cx-sheet a.cx-sheetlink[aria-current='page'] { background: rgba(255, 184, 0, .16); color: #fff; }
 .cx-header .cx-sheet .cf-btn-secondary { background: rgba(255, 255, 255, .1); color: #fff; }
 .cx-header .cx-sheet .cf-btn-secondary:hover { background: rgba(255, 255, 255, .16); }
 
