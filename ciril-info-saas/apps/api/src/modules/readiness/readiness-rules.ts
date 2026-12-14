@@ -81,6 +81,10 @@ export function evaluateReadiness(f: ReadinessFacts): Check[] {
     if (d === 'none') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'info', detail: 'Switched off: customers are told DNS is not set up yet and asked to contact you. Choose cpanel or plesk once your server is connected (see HOSTING.md).' });
     else if (d === 'mock') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: 'todo', detail: 'Test mode: DNS changes are kept in memory and reach no real server. Choose cpanel or plesk to edit the zones on your server.' });
     else if (d === 'cpanel') add({ key: 'dns', group: 'Connections', label: 'DNS records', status: cpanelMissing.length ? 'todo' : 'ok', detail: cpanelMissing.length ? `DNS uses cPanel but ${list(cpanelMissing)} ${cpanelMissing.length === 1 ? 'is' : 'are'} not set.` : 'Customers edit the DNS zones on your WHM server.' });
+    else if (d === 'resellerclub') {
+      const live = f.registrar.resellerclub?.env === 'live';
+      add({ key: 'dns', group: 'Connections', label: 'DNS records', status: live ? 'ok' : 'todo', detail: live ? 'Customers edit DNS on ResellerClub’s free DNS service, for domains registered through your reseller account.' : 'DNS uses ResellerClub’s test environment, so changes reach no real domain. Set RESELLERCLUB_ENV=live with your live API key.' });
+    }
     else if (d === 'plesk') {
       const p = f.hosting.plesk ?? { hostSet: false, keySet: false, ipSet: false, tls: 'verify' };
       const missing = [!p.hostSet && 'the server', !p.keySet && 'the API key'].filter(Boolean) as string[];

@@ -336,7 +336,7 @@ Optional. With it on, customers see **Continue with Google** on the sign-in and 
    GOOGLE_CLIENT_SECRET=...
    ```
 
-4. Restart the API (`docker compose up -d`). To switch it off again, empty both values and restart.
+4. Restart with `docker compose --env-file .env up -d` (on a server shared with FASTPANEL add `-f docker-compose.yml -f docker-compose.fastpanel.yml`, then restart `nginx` too). To switch it off again, empty both values and restart.
 
 How accounts are matched: a customer who already has an account is signed in only when Google itself runs that mailbox (Gmail or Google Workspace); otherwise they are asked for their password. Two-step verification still applies.
 
