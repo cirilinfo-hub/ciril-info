@@ -8,10 +8,11 @@ import { PageHead } from '../../shared/components/page-head';
 import { BillingApi, INVOICE_BADGE, type InvoiceDetail, type PayResult, money } from './billing.api';
 import { openRazorpayCheckout } from './razorpay-checkout';
 import { countryOf } from '../../core/markets/markets';
+import { Logo } from '../../design-system/brand/logo';
 
 @Component({
   selector: 'ci-invoice-detail',
-  imports: [DatePipe, RouterLink, Icon, PageHead],
+  imports: [Logo, DatePipe, RouterLink, Icon, PageHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Global (not encapsulated) so the print rules can hide the portal menu and top bar around this page.
   encapsulation: ViewEncapsulation.None,
@@ -55,6 +56,7 @@ import { countryOf } from '../../core/markets/markets';
 
     @if (inv(); as i) {
       <section class="cf-card card" aria-labelledby="inv-h">
+        <ci-logo style="--logo-h: 32px; justify-self: start; align-self: flex-start" />
         <h2 id="inv-h" class="cx-sr">Invoice {{ i.number }}</h2>
         <div class="print-only" aria-hidden="true"><p style="font-size:24px;font-weight:700;margin:0 0 16px">Invoice {{ i.number }}</p></div>
         <div class="meta">

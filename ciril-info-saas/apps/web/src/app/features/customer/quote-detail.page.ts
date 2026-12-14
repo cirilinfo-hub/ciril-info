@@ -8,10 +8,11 @@ import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { money } from './billing.api';
 import { CUSTOMER_QUOTE_STATUS, type CustomerQuote, EVERY, QuotesApi } from './quotes.api';
+import { Logo } from '../../design-system/brand/logo';
 
 @Component({
   selector: 'ci-quote-detail',
-  imports: [DatePipe, RouterLink, Dialog, Icon, PageHead],
+  imports: [Logo, DatePipe, RouterLink, Dialog, Icon, PageHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .card { border: 1px solid var(--color-border-subtle); max-width: 760px; margin-bottom: var(--space-5); display: grid; gap: var(--space-4); }
@@ -37,6 +38,7 @@ import { CUSTOMER_QUOTE_STATUS, type CustomerQuote, EVERY, QuotesApi } from './q
 
     @if (q(); as q) {
       <section class="cf-card card" aria-labelledby="qt-h">
+        <ci-logo style="--logo-h: 32px; justify-self: start; align-self: flex-start" />
         <h2 id="qt-h" style="margin:0">{{ q.title }}</h2>
         <div class="meta">
           <div><span>Status</span><br /><span class="cf-badge" [class]="'cf-badge ' + badge(q).cls">{{ badge(q).label }}</span></div>

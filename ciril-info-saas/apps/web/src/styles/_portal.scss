@@ -64,8 +64,7 @@
   // ---- Sidebar: dark navy, light text, soft active block ----
   .hx-side { background: var(--navy); color: var(--on-navy-2); border-right: 0; scrollbar-color: rgba(255, 255, 255, .16) transparent; }
   .hx-side-brand { height: 72px; padding: 0 16px 0 24px; border-bottom: 0; }
-  .hx-side-brand .cf-wordmark { color: #fff; font: 800 20px/28px var(--font-sans) !important; letter-spacing: -.03em; }
-  .hx-side-brand .cf-wordmark b { color: #5FD39A; }
+  .ci-side-logo { display: inline-flex; --logo-h: 26px; }
   .ci-side-tag {
     display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px;
     background: var(--amber); color: var(--ink-900); font: 700 11px/1 var(--font-sans); letter-spacing: .08em; text-transform: uppercase;

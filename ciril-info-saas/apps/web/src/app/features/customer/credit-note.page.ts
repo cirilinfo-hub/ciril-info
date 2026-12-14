@@ -6,11 +6,12 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
 import { BillingApi, type CreditNoteDetail, money } from './billing.api';
+import { Logo } from '../../design-system/brand/logo';
 
 /** A GST credit note for a refund. Prints cleanly (browser Print or Save as PDF), like the invoice page. */
 @Component({
   selector: 'ci-credit-note',
-  imports: [DatePipe, RouterLink, Icon, PageHead],
+  imports: [Logo, DatePipe, RouterLink, Icon, PageHead],
   changeDetection: ChangeDetectionStrategy.OnPush,
   // Global so the print rules can hide the portal menu and top bar around this page.
   encapsulation: ViewEncapsulation.None,
@@ -44,6 +45,7 @@ import { BillingApi, type CreditNoteDetail, money } from './billing.api';
 
     @if (c(); as cn) {
       <section class="cf-card card" aria-labelledby="cn-h">
+        <ci-logo style="--logo-h: 32px; justify-self: start; align-self: flex-start" />
         <h2 id="cn-h" class="cx-sr">Credit note {{ cn.number }}</h2>
         <div class="print-only" aria-hidden="true"><p style="font-size:24px;font-weight:700;margin:0 0 16px">Credit note {{ cn.number }}</p></div>
         <div class="meta">

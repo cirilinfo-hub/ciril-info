@@ -14,13 +14,13 @@ const esc = (s: string) =>
 const safeUrl = (u: string) => (/^https?:\/\//i.test(u) ? u : '#');
 
 /** Brand-consistent, table-free layout (design tokens: violet-600 button, ink-900 text, Urbanist with system fallback). */
-function layout(title: string, paragraphs: string[], button?: { label: string; url: string }, footnote?: string): string {
+function layout(siteUrl: string, title: string, paragraphs: string[], button?: { label: string; url: string }, footnote?: string): string {
   const btn = button
     ? `<p style="margin:28px 0"><a href="${esc(safeUrl(button.url))}" style="display:inline-block;background:#6352E6;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 24px;border-radius:999px">${esc(button.label)}</a></p>`
     : '';
   return `<!doctype html><html><body style="margin:0;background:#F5F3FF;padding:32px 16px;font-family:Urbanist,-apple-system,Segoe UI,Roboto,sans-serif;color:#1C1A33">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
-<p style="margin:0 0 24px;font-size:22px;font-weight:700;letter-spacing:-.02em">ciril<span style="color:#7B6CF6">info</span></p>
+<p style="margin:0 0 24px"><img src="${esc(safeUrl(siteUrl.replace(/\/+$/, '')))}/brand/logo.png" alt="Ciril Info" width="146" height="32" style="display:block;border:0;font-size:22px;font-weight:700"></p>
 <h1 style="margin:0 0 16px;font-size:22px;line-height:30px">${esc(title)}</h1>
 ${paragraphs.map((p) => `<p style="margin:0 0 12px;font-size:16px;line-height:26px;color:#46445E">${esc(p)}</p>`).join('')}
 ${btn}
@@ -32,8 +32,16 @@ function text(title: string, paragraphs: string[], button?: { label: string; url
   return [title, '', ...paragraphs, ...(button ? ['', `${button.label}: ${button.url}`] : []), ...(footnote ? ['', footnote] : [])].join('\n');
 }
 
-function build(subject: string, title: string, paragraphs: string[], button?: { label: string; url: string }, footnote?: string): RenderedEmail {
-  return { subject, html: layout(title, paragraphs, button, footnote), text: text(title, paragraphs, button, footnote) };
+interface EmailContent {
+  subject: string;
+  title: string;
+  paragraphs: string[];
+  button?: { label: string; url: string };
+  footnote?: string;
+}
+
+function build(subject: string, title: string, paragraphs: string[], button?: { label: string; url: string }, footnote?: string): EmailContent {
+  return { subject, title, paragraphs, button, footnote };
 }
 
 /** Plain text written by staff, as one email paragraph per paragraph, bullet or step. */
@@ -44,7 +52,13 @@ const textToLines = (body: string): string[] =>
 const IGNORE = 'If you did not request this, you can ignore this email.';
 const PERIOD = { MONTHLY: 'every month', QUARTERLY: 'every quarter', YEARLY: 'every year', BIENNIAL: 'every 2 years', TRIENNIAL: 'every 3 years' } as const;
 
-export function renderEmail(m: EmailMessage): RenderedEmail {
+/** siteUrl is the public website, which serves the logo image. */
+export function renderEmail(m: EmailMessage, siteUrl = 'https://cirilinfo.com'): RenderedEmail {
+  const { subject, title, paragraphs, button, footnote } = compose(m);
+  return { subject, html: layout(siteUrl, title, paragraphs, button, footnote), text: text(title, paragraphs, button, footnote) };
+}
+
+function compose(m: EmailMessage): EmailContent {
   switch (m.template) {
     case 'verify-email':
       return build('Verify your email address', `Welcome, ${m.data.firstName}`, ['Confirm your email address to finish setting up your Ciril Info account. The link expires in 48 hours.'], { label: 'Verify Email', url: m.data.link }, IGNORE);

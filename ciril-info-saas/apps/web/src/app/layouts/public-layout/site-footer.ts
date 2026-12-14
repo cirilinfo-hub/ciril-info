@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { PublicApi } from '../../features/public/shared/public-api';
 import { FOOTER_HOSTING, FOOTER_LEGAL, FOOTER_SERVICES, MAIN_NAV } from './site-nav';
+import { Logo } from '../../design-system/brand/logo';
 
 /**
  * Site footer. Contact details come from the company profile (system settings)
@@ -12,7 +13,7 @@ import { FOOTER_HOSTING, FOOTER_LEGAL, FOOTER_SERVICES, MAIN_NAV } from './site-
  */
 @Component({
   selector: 'ci-site-footer',
-  imports: [RouterLink],
+  imports: [Logo, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:contents' },
   template: `
@@ -20,7 +21,7 @@ import { FOOTER_HOSTING, FOOTER_LEGAL, FOOTER_SERVICES, MAIN_NAV } from './site-
       <div class="cx-container cx-container--xl">
         <div class="cx-footer-grid">
           <div class="cx-footer-brand">
-            <a routerLink="/" class="cx-brand" aria-label="Ciril Info, home"><span class="cf-wordmark">ciril<b>info</b></span></a>
+            <a routerLink="/" class="cx-brand" aria-label="Ciril Info, home"><ci-logo [onDark]="true" /></a>
             <p>
               Ciril Info helps businesses establish, grow and strengthen their digital presence with creative design,
               powerful development, digital marketing, online promotions and reliable domain services.

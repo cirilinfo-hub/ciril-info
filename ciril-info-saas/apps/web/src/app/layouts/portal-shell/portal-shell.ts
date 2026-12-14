@@ -24,6 +24,7 @@ import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { Icon } from '../../design-system/icon/icon';
 import type { IconName } from '../../design-system/icon/icon-paths';
 import { NotificationBell } from '../../features/customer/notification-bell';
+import { Logo } from '../../design-system/brand/logo';
 
 const RAIL_KEY = 'ci.portal.rail';
 
@@ -46,7 +47,7 @@ export interface NavSection {
  */
 @Component({
   selector: 'ci-portal-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icon, NotificationBell],
+  imports: [Logo, RouterOutlet, RouterLink, RouterLinkActive, Icon, NotificationBell],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .org-switch select { height: 40px; max-width: 220px; font-size: 14px; }
@@ -57,7 +58,7 @@ export interface NavSection {
       @if (navOpen()) { <div class="hx-side-scrim" (click)="navOpen.set(false)" aria-hidden="true"></div> }
       <aside class="hx-side" [class.is-open]="navOpen()" [class.is-dense]="auth.portal === 'admin'" id="portal-nav" [attr.aria-label]="title() + ' navigation'">
         <div class="hx-side-brand">
-          <a [routerLink]="auth.link('/')" class="cf-wordmark" [attr.aria-label]="'Ciril Info ' + title() + ' home'">@if (rail()) { c<b>i</b> } @else { ciril<b>info</b> }</a>
+          <a [routerLink]="auth.link('/')" class="ci-side-logo" [attr.aria-label]="'Ciril Info ' + title() + ' home'"><ci-logo [onDark]="true" [mark]="rail()" /></a>
           @if (auth.portal === 'admin' && !rail()) { <span class="ci-side-tag">Admin</span> }
           <button type="button" class="hx-iconbtn ci-side-collapse" [attr.aria-label]="rail() ? 'Expand sidebar' : 'Collapse sidebar'" [attr.aria-pressed]="rail()" (click)="toggleRail()">
             <ci-icon [name]="rail() ? 'chevron-right' : 'chevron-left'" [size]="18" />

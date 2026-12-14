@@ -19,10 +19,11 @@ import { Icon } from '../../design-system/icon/icon';
 import { MAIN_NAV } from './site-nav';
 import { type CurrencyCode, SiteCurrency } from '../../core/markets/markets';
 import { PublicApi } from '../../features/public/shared/public-api';
+import { Logo } from '../../design-system/brand/logo';
 
 @Component({
   selector: 'ci-site-header',
-  imports: [RouterLink, RouterLinkActive, Icon],
+  imports: [Logo, RouterLink, RouterLinkActive, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:contents' },
   styles: `
@@ -42,7 +43,7 @@ import { PublicApi } from '../../features/public/shared/public-api';
     <header class="cx-header" [class.is-scrolled]="scrolled() || menuOpen()">
       <div class="cx-header-inner">
         <a routerLink="/" class="cx-brand" aria-label="Ciril Info, home">
-          <span class="cf-wordmark">ciril<b>info</b></span>
+          <ci-logo [onDark]="true" />
         </a>
         <nav class="cx-nav" aria-label="Main">
           @for (item of nav; track item.path) {

@@ -25,6 +25,7 @@ export class EventsProcessor extends WorkerHost {
   private readonly log = new Logger('Email');
   private readonly from: string;
   private readonly replyTo: string;
+  private readonly siteUrl: string;
   private readonly sender: EmailSender | null;
 
   constructor(
@@ -36,6 +37,7 @@ export class EventsProcessor extends WorkerHost {
     super();
     this.from = config.get('EMAIL_FROM', { infer: true });
     this.replyTo = config.get('EMAIL_REPLY_TO', { infer: true });
+    this.siteUrl = config.get('PUBLIC_WEB_URL', { infer: true });
     const provider = config.get('EMAIL_PROVIDER', { infer: true });
     const resendKey = config.get('RESEND_API_KEY', { infer: true });
     this.sender =
@@ -66,7 +68,7 @@ export class EventsProcessor extends WorkerHost {
     }
     if (job.name !== EMAIL_SEND_EVENT) return;
     const msg = job.data.payload as EmailMessage;
-    const rendered = renderEmail(msg);
+    const rendered = renderEmail(msg, this.siteUrl);
 
     if (!this.sender) throw new Error('RESEND_API_KEY is not configured');
     await this.sender.send({ from: this.from, to: msg.to, subject: rendered.subject, text: rendered.text, html: rendered.html, replyTo: this.replyTo || undefined, idempotencyKey: job.data.eventId });
