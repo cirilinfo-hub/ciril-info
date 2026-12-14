@@ -72,8 +72,6 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 }
 .cx-header.is-scrolled { background: rgba(0, 8, 51, .96); box-shadow: 0 10px 30px rgba(0, 8, 51, .25); }
 .cx-header:after { background: linear-gradient(90deg, var(--violet-500), var(--peri-400), var(--orchid-400)); }
-.cx-header .cf-wordmark { color: #fff; }
-.cx-header .cf-wordmark b { color: #B99BFF; }
 .cx-header .cx-navlink { color: rgba(255, 255, 255, .78); letter-spacing: .06em; }
 .cx-header .cx-navlink:hover, .cx-header .cx-navlink[aria-current='page'] { color: #fff; }
 .cx-header .cx-navlink:after { background: linear-gradient(90deg, #B99BFF, #FF4FC8); }
@@ -82,8 +80,10 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-header .cf-iconbtn { background: rgba(255, 255, 255, .1); color: #fff; }
 // 1024–1279px: with the currency picker the full nav ran past the right edge.
 @media (min-width: 1024px) and (max-width: 1279px) {
+  .cx-header { --logo-h: 22px; }
   .cx-header-inner { gap: var(--space-4); }
-  .cx-nav { gap: var(--space-5); }
+  .cx-nav { gap: var(--space-4); }
+  .cx-navlink { white-space: nowrap; }
   .cx-header-cta { gap: var(--space-2); }
 }
 .cx-header .ci-cur { background-color: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: #fff; }
@@ -147,7 +147,6 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-footer { background: var(--navy-foot); color: var(--on-navy-2); }
 .cx-footer a { color: var(--on-navy-2); }
 .cx-footer a:hover { color: #fff; }
-.cx-footer .cf-wordmark b { color: #7E92F4; }
 .cx-footer .ph { color: var(--on-navy-3); }
 .cx-footer-bottom { border-top-color: var(--navy-line); }
 .cx-footer-mark { color: #0F1338; }
@@ -156,8 +155,6 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 // ---- Portal and admin sidebar: navy ----
 .hx-side { background: var(--navy); border-right-color: var(--navy-line); color: var(--on-navy-2); }
 .hx-side-brand, .hx-side-foot { border-color: var(--navy-line); }
-.hx-side .cf-wordmark { color: #fff; }
-.hx-side .cf-wordmark b { color: #7E92F4; }
 .hx-side-brand .cf-tag { background: rgba(126, 146, 244, .18); color: #C6D1FC; }
 .hx-side .cf-side-label { color: var(--on-navy-3); }
 .hx-side .cf-side-item { color: var(--on-navy-2); }

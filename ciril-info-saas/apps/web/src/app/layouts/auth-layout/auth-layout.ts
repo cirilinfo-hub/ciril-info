@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { PORTAL } from '../../core/auth/auth.models';
+import { Logo } from '../../design-system/brand/logo';
 
 /**
  * Centered card on the lavender ground, used for every sign-in screen.
  * Built only from design-system primitives (cf-card, cf-wordmark, tokens).
  */
 @Component({
+  imports: [Logo],
   selector: 'ci-auth-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
@@ -24,7 +26,7 @@ import { PORTAL } from '../../core/auth/auth.models';
   template: `
     <div class="wrap" [class.wide]="wide()">
       <a class="brand" [href]="homeUrl" aria-label="Ciril Info home">
-        <span class="cf-wordmark">ciril<b>info</b></span>
+        <ci-logo style="--logo-h: 36px" />
         @if (portal === 'admin') { <span class="cf-tag cf-tag-violet">Admin</span> }
       </a>
       <main class="cf-card card" id="main" tabindex="-1">
