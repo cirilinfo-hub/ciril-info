@@ -243,6 +243,17 @@ describe('Admin website content (e2e)', () => {
       expect((await http().get('/api/v1/public/site').expect(200)).body.company.email).toBe(`hello-${tag}@example.test`);
     });
 
+    it('company profile: social links are https only, appear on the public site, and empty ones stay hidden', async () => {
+      const before = (await http().get(api('settings/company')).set(auth(admin)).expect(200)).body;
+      const bad = await http().put(api('settings/company')).set(auth(admin)).send({ ...before, gstin: '', social: { ...before.social, facebook: 'http://facebook.com/x' } }).expect(400);
+      expect(JSON.stringify(bad.body)).toContain('https://');
+      const social = { facebook: 'https://www.facebook.com/cirilinfo', instagram: '', linkedin: 'https://www.linkedin.com/company/cirilinfo', x: '', youtube: '' };
+      await http().put(api('settings/company')).set(auth(admin)).send({ ...before, gstin: '', social }).expect(200);
+      expect((await http().get('/api/v1/public/site').expect(200)).body.company.social).toEqual({
+        facebook: social.facebook, instagram: null, linkedin: social.linkedin, x: null, youtube: null,
+      });
+    });
+
     it('site claims: range-checked; an empty claim stays hidden', async () => {
       await http().put(api('settings/claims')).set(auth(admin)).send({ uptimePercent: 12 }).expect(400);
       const before = (await http().get(api('settings/claims')).set(auth(admin)).expect(200)).body;

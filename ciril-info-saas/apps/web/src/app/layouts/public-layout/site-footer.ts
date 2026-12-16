@@ -5,6 +5,7 @@ import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { PublicApi } from '../../features/public/shared/public-api';
 import { FOOTER_HOSTING, FOOTER_LEGAL, FOOTER_SERVICES, MAIN_NAV } from './site-nav';
 import { Logo } from '../../design-system/brand/logo';
+import { socialLinks } from './site-socials';
 
 /**
  * Site footer. Contact details come from the company profile (system settings)
@@ -26,17 +27,19 @@ import { Logo } from '../../design-system/brand/logo';
               Ciril Info helps businesses establish, grow and strengthen their digital presence with creative design,
               powerful development, digital marketing, online promotions and reliable domain services.
             </p>
-            <ul class="cx-socials" aria-label="Social media">
-              @for (s of socials; track s.key) {
-                <li>
-                  <span class="cx-social" role="img" [attr.aria-label]="s.label + ' link coming soon'" [attr.title]="s.label + ' profile link to be added'">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      @for (d of s.paths; track $index) { <path [attr.d]="d" /> }
-                    </svg>
-                  </span>
-                </li>
-              }
-            </ul>
+            @if (socials().length) {
+              <ul class="cx-socials" aria-label="Social media">
+                @for (s of socials(); track s.key) {
+                  <li>
+                    <a class="cx-social" [href]="s.url" target="_blank" rel="noopener noreferrer" [attr.aria-label]="s.label + ' (opens in a new tab)'" [attr.title]="s.label">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        @for (d of s.paths; track $index) { <path [attr.d]="d" /> }
+                      </svg>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
           </div>
           <div>
             <h2>Quick links</h2>
@@ -94,10 +97,6 @@ export class SiteFooter {
   protected readonly customerPortalUrl = RUNTIME_CONFIG.customerPortalUrl;
   protected readonly adminPortalUrl = RUNTIME_CONFIG.adminPortalUrl;
 
-  protected readonly socials = [
-    { key: 'linkedin', label: 'LinkedIn', paths: ['M3 7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z', 'M8 11v5M8 8v.01M12 16v-5M12 13a2.5 2.5 0 0 1 5 0v3'] },
-    { key: 'facebook', label: 'Facebook', paths: ['M14 8h2.5V4.5H14A3.5 3.5 0 0 0 10.5 8v2H8v3.5h2.5V21H14v-7.5h2.5L17 10h-3V8.5c0-.3.2-.5.5-.5Z'] },
-    { key: 'instagram', label: 'Instagram', paths: ['M8.5 3.5h7a5 5 0 0 1 5 5v7a5 5 0 0 1-5 5h-7a5 5 0 0 1-5-5v-7a5 5 0 0 1 5-5Z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M17 7v.01'] },
-    { key: 'x', label: 'X', paths: ['M5 4l14 16M19 4 5 20'] },
-  ];
+  /** Only networks with an address in the company profile are shown. */
+  protected readonly socials = computed(() => socialLinks(this.company()));
 }

@@ -28,6 +28,7 @@ export interface SiteInfo {
     whatsapp: string | null;
     address: string | null;
     hours: string | null;
+    social: { facebook: string | null; instagram: string | null; linkedin: string | null; x: string | null; youtube: string | null };
   };
   claims: SiteClaims;
   /** Legal pages an admin has published. */

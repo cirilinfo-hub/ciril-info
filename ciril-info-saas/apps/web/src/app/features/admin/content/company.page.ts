@@ -8,6 +8,9 @@ import { PageHead } from '../../../shared/components/page-head';
 import { AdminContentApi } from '../admin-content.api';
 import { AdminPage } from '../shared/admin-page';
 
+/** Empty, or a full https:// address. */
+const httpsLink = Validators.pattern(/^$|^https:\/\/[^\s/]+\.[^\s/]+\S*$/);
+
 @Component({
   selector: 'ci-admin-company',
   imports: [ReactiveFormsModule, Field, Icon, PageHead],
@@ -61,6 +64,17 @@ import { AdminPage } from '../shared/admin-page';
             </ci-field>
           </div>
         </fieldset>
+        <fieldset formGroupName="social">
+          <legend>Social media</legend>
+          <p class="cf-help">Paste the full address of each profile, starting with https://. The website footer shows an icon for each one you fill in, and leaves out the rest. WhatsApp uses the number above.</p>
+          <div class="two">
+            @for (n of networks; track n.key) {
+              <ci-field [label]="n.label" [for]="'s-' + n.key" [control]="form.controls.social.controls[n.key]" [optional]="true" [hint]="n.hint">
+                <input [id]="'s-' + n.key" class="cf-input" type="url" inputmode="url" autocomplete="off" [formControlName]="n.key" [placeholder]="n.hint" [attr.aria-describedby]="describedBy('s-' + n.key, form.controls.social.controls[n.key], true)" />
+              </ci-field>
+            }
+          </div>
+        </fieldset>
         <fieldset formGroupName="address">
           <legend>Address</legend>
           <ci-field label="Address line 1" for="a-1" [optional]="true"><input id="a-1" class="cf-input" formControlName="line1" autocomplete="address-line1" /></ci-field>
@@ -111,6 +125,14 @@ export class CompanyPage extends AdminPage implements OnInit {
   protected readonly canWrite = computed(() => this.auth.can('content:write'));
   protected readonly loaded = signal(false);
 
+  protected readonly networks = [
+    { key: 'facebook', label: 'Facebook', hint: 'https://www.facebook.com/yourpage' },
+    { key: 'instagram', label: 'Instagram', hint: 'https://www.instagram.com/yourname' },
+    { key: 'linkedin', label: 'LinkedIn', hint: 'https://www.linkedin.com/company/yourname' },
+    { key: 'x', label: 'X', hint: 'https://x.com/yourname' },
+    { key: 'youtube', label: 'YouTube', hint: 'https://www.youtube.com/@yourname' },
+  ] as const;
+
   protected readonly form = inject(NonNullableFormBuilder).group({
     brandName: ['', [Validators.required, Validators.maxLength(120)]],
     legalName: [''],
@@ -120,6 +142,9 @@ export class CompanyPage extends AdminPage implements OnInit {
     phone: [''],
     whatsapp: [''],
     businessHours: [''],
+    social: inject(NonNullableFormBuilder).group({
+      facebook: ['', httpsLink], instagram: ['', httpsLink], linkedin: ['', httpsLink], x: ['', httpsLink], youtube: ['', httpsLink],
+    }),
     bank: inject(NonNullableFormBuilder).group({
       accountName: [''], bankName: [''], accountNumber: ['', Validators.pattern(/^$|^\d{6,20}$/)], ifsc: ['', Validators.pattern(/^$|^[A-Za-z]{4}0[A-Za-z0-9]{6}$/)], upiId: ['', Validators.pattern(/^$|^[\w.\-]{2,}@[A-Za-z]{2,}$/)],
     }),
