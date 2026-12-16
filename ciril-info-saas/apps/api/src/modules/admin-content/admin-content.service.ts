@@ -32,6 +32,20 @@ export function withDiskGb(limits: unknown, diskGb: number | null): Prisma.Input
 const COMPANY_KEY = 'company.profile';
 
 const optText = (max: number) => z.string().trim().max(max).default('');
+/** A profile address on a social network: empty, or a full https:// address. */
+const socialLink = z
+  .union([
+    z.literal(''),
+    z.string().trim().max(300).refine((v) => {
+      try {
+        const u = new URL(v);
+        return u.protocol === 'https:' && u.hostname.includes('.');
+      } catch {
+        return false;
+      }
+    }, 'Enter the full address, starting with https://'),
+  ])
+  .default('');
 export const companyProfileSchema = z
   .object({
     legalName: optText(160),
@@ -40,6 +54,11 @@ export const companyProfileSchema = z
     phone: optText(32),
     whatsapp: optText(32),
     businessHours: optText(160),
+    /** Shown as icons in the website footer; a network left empty is not shown. WhatsApp comes from the number above. */
+    social: z
+      .object({ facebook: socialLink, instagram: socialLink, linkedin: socialLink, x: socialLink, youtube: socialLink })
+      .strict()
+      .default({ facebook: '', instagram: '', linkedin: '', x: '', youtube: '' }),
     gstin: z.union([z.literal(''), z.string().trim().toUpperCase().regex(/^[0-9A-Z]{15}$/, 'GSTIN has 15 letters and digits.')]).default(''),
     invoicePrefix: z.string().trim().min(1).max(10).default('INV'),
     /** Where customers can pay by bank transfer or UPI. Printed on invoices and shown on an unpaid invoice. All optional. */

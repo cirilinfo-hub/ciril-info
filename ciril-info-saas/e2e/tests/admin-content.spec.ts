@@ -192,6 +192,45 @@ test.describe('Admin website content', () => {
     await page.screenshot({ path: 'screenshots/admin-legal.png', fullPage: true });
   });
 
+  test('company profile: social media links are checked, saved, and shown as icons in the website footer', async ({ page }) => {
+    test.setTimeout(90_000);
+    const email = uniqueEmail('social');
+    const { secret } = fixture('create-staff-ready', email, PASSWORD, 'SUPER_ADMIN') as { secret: string };
+    await signIn(page, email, secret);
+    await page.goto('/admin/company');
+    const social = page.getByRole('group', { name: 'Social media' });
+    const facebook = social.getByRole('textbox', { name: 'Facebook' });
+    const save = async () => { await page.getByRole('button', { name: 'Save Changes' }).click(); };
+
+    // An address without https:// is refused in the browser.
+    await facebook.fill('facebook.com/pw-cirilinfo');
+    await save();
+    await expect(social.getByText('Check the format of facebook.')).toBeVisible();
+
+    await facebook.fill('https://www.facebook.com/pw-cirilinfo');
+    await social.getByRole('textbox', { name: 'YouTube' }).fill('https://www.youtube.com/@pw-cirilinfo');
+    await save();
+    await expect(page.getByText('Company profile saved.')).toBeVisible();
+
+    // The footer shows only the networks that were filled in.
+    await page.goto('/');
+    const icons = page.getByRole('list', { name: 'Social media' });
+    await expect(icons.getByRole('link', { name: /Facebook/ })).toHaveAttribute('href', 'https://www.facebook.com/pw-cirilinfo');
+    await expect(icons.getByRole('link', { name: /Facebook/ })).toHaveAttribute('target', '_blank');
+    await expect(icons.getByRole('link', { name: /YouTube/ })).toBeVisible();
+    await expect(icons.getByRole('link', { name: /Instagram/ })).toHaveCount(0);
+    await page.locator('footer').screenshot({ path: 'screenshots/footer-social.png' });
+
+    // Put the profile back: with no links the icons disappear.
+    await page.goto('/admin/company');
+    await facebook.fill('');
+    await social.getByRole('textbox', { name: 'YouTube' }).fill('');
+    await save();
+    await expect(page.getByText('Company profile saved.')).toBeVisible();
+    await page.goto('/');
+    await expect(page.getByRole('list', { name: 'Social media' })).toHaveCount(0);
+  });
+
   test('a support agent can triage enquiries but cannot edit website content', async ({ page }) => {
     test.setTimeout(90_000);
     const email = uniqueEmail('agent');

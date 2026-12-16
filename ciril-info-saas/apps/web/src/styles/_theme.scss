@@ -150,6 +150,11 @@ h1, h2, h3, h4, .cx-display, .cx-h1, .cx-h2, .cx-h3, .cx-h4, .cx-hero-h,
 .cx-footer a { color: var(--on-navy-2); }
 .cx-footer a:hover { color: #fff; }
 .cx-footer .ph { color: var(--on-navy-3); }
+// Social icons: a row of square buttons. The generic footer list and link rules would stack them, so these are more specific.
+.cx-footer ul.cx-socials { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.cx-footer li a.cx-social { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; opacity: 1; cursor: pointer; }
+.cx-footer li a.cx-social:hover { text-decoration: none; }
+.cx-footer li a.cx-social:focus-visible { outline: 3px solid #FFB800; outline-offset: 2px; }
 .cx-footer-bottom { border-top-color: var(--navy-line); }
 .cx-footer-mark { color: #0F1338; }
 .cx-footer-mark b { color: #141A4A; }

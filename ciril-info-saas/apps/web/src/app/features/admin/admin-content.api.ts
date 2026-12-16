@@ -97,6 +97,7 @@ export interface CompanyProfile {
   phone: string;
   whatsapp: string;
   businessHours: string;
+  social: { facebook: string; instagram: string; linkedin: string; x: string; youtube: string };
   gstin: string;
   invoicePrefix: string;
   address: { line1: string; line2: string; city: string; state: string; stateCode: string; postalCode: string; country: string };

@@ -40,6 +40,7 @@ export class PublicService {
     ]);
     const p = (profile?.value ?? {}) as Record<string, unknown>;
     const a = (p['address'] ?? {}) as Record<string, unknown>;
+    const s = (p['social'] ?? {}) as Record<string, unknown>;
     const address =
       ['line1', 'line2', 'city', 'state', 'postalCode']
         .map((k) => str(a[k]))
@@ -57,6 +58,13 @@ export class PublicService {
         whatsapp: str(p['whatsapp']),
         address,
         hours: str(p['businessHours']),
+        social: {
+          facebook: str(s['facebook']),
+          instagram: str(s['instagram']),
+          linkedin: str(s['linkedin']),
+          x: str(s['x']),
+          youtube: str(s['youtube']),
+        },
       },
       claims: readSiteClaims(claims?.value),
       legal,
