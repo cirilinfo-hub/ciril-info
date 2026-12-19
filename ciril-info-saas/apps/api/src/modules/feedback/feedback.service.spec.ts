@@ -12,10 +12,11 @@ const body = { rating: 4, category: 'HOSTING', message: 'Great panel but SSL was
 function setup(recent = 0) {
   const db = {
     feedback: {
-      count: vi.fn(async () => recent),
+      count: vi.fn(async (_a: unknown) => recent),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'f1', ...data })),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => (where.id === 'f1' ? { id: 'f1' } : null)),
       update: vi.fn(async (_a: unknown) => undefined),
+      findMany: vi.fn(async (_a: unknown) => [{ id: 'f1', rating: 4, user: { firstName: 'Asha', lastName: 'Rao', email: 'a@x.test' }, tenant: { name: 'Acme' } }]),
       aggregate: vi.fn(async () => ({ _avg: { rating: 4.3333 }, _count: { _all: 3 } })),
     },
   };
@@ -61,6 +62,12 @@ describe('FeedbackService.submit', () => {
 });
 
 describe('FeedbackService staff side', () => {
+  it('lists with the person’s full name, asking only for columns that exist', async () => {
+    const t = setup();
+    const out = await t.svc.list({ page: 1, pageSize: 20 } as never);
+    expect(t.db.feedback.findMany.mock.calls[0]?.[0]).toMatchObject({ select: { user: { select: { firstName: true, lastName: true, email: true } } } });
+    expect(out.data[0]).toMatchObject({ user: { name: 'Asha Rao', email: 'a@x.test' }, tenant: { name: 'Acme' } });
+  });
   it('averages to one decimal', async () => {
     expect(await setup().svc.summary(NOW)).toEqual({ last30Days: { count: 3, average: 4.3 }, unread: 0 });
   });

@@ -58,13 +58,13 @@ export class FeedbackService {
         ...skipTake(q),
         select: {
           id: true, rating: true, category: true, message: true, page: true, contactOk: true, status: true, createdAt: true,
-          user: { select: { name: true, email: true } },
+          user: { select: { firstName: true, lastName: true, email: true } },
           tenant: { select: { name: true } },
         },
       }),
       this.db.feedback.count({ where }),
     ]);
-    return page(rows, total, q);
+    return page(rows.map(({ user, ...r }) => ({ ...r, user: { name: `${user.firstName} ${user.lastName}`.trim(), email: user.email } })), total, q);
   }
 
   async summary(now: Date = new Date()) {
