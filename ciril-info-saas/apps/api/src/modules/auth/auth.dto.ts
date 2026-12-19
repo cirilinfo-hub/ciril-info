@@ -4,6 +4,7 @@ import { Transform, Type } from 'class-transformer';
 import { Equals, IsEmail, IsIn, IsObject, IsOptional, IsString, ValidateNested, Length, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { PostalAddressDto } from '../tenants/addresses.dto.js';
 import { PORTALS, type Portal } from './auth.types.js';
+import { TOURS, type Tour } from './tours.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -32,6 +33,10 @@ export class LoginDto {
   @ApiProperty() @Transform(trim) @IsEmail({}, { message: 'Enter a valid email address.' }) @MaxLength(254) email!: string;
   @ApiProperty() @IsString() @Length(1, 128) password!: string;
   @ApiProperty({ enum: PORTALS }) @IsIn(PORTALS) portal!: Portal;
+}
+
+export class TourDto {
+  @ApiProperty({ enum: TOURS }) @IsIn(TOURS) tour: Tour = 'customer';
 }
 
 export class MfaVerifyDto {

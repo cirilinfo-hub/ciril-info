@@ -74,3 +74,145 @@ main:focus {
 :is(ci-faq-section, ci-testimonials-section):has(> .cx-section--subtle:last-child) + ci-cta-band .cx-band-wrap {
   padding-top: var(--sec-y);
 }
+
+// ---------------------------------------------------------------- public promotions
+// A slim banner above the public header. It pulses slowly (one cycle every 2.4 s, far
+// below the 3-flashes-a-second limit) and not at all when the visitor asks for less motion.
+ci-promo-banner {
+  display: block;
+}
+.ci-promo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-10, 2.5rem) var(--space-2) var(--space-4);
+  background: var(--brand-700, #1d4ed8);
+  color: #fff;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  position: relative;
+  text-align: center;
+}
+.ci-promo-code {
+  padding: 0 var(--space-2);
+  border: 1px dashed currentColor;
+  border-radius: var(--radius-sm, 4px);
+  font-weight: 600;
+}
+.ci-promo-cta {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ci-promo-close {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ci-promo-close:hover {
+  background: rgb(255 255 255 / 18%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ci-promo-banner .ci-promo-text {
+    animation: ci-promo-pulse 2.4s ease-in-out infinite;
+  }
+}
+@keyframes ci-promo-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+.ci-promo-popup-body {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+}
+.ci-promo-popup-code {
+  margin: 0;
+}
+
+// ---------------------------------------------------------------- guided tour
+.ci-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+}
+.ci-tour-dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 55%);
+}
+// The lit-up area: a clear box whose huge shadow dims everything around it.
+.ci-tour-spot {
+  position: absolute;
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ci-tour-spot {
+    transition:
+      top 0.2s ease,
+      left 0.2s ease,
+      width 0.2s ease,
+      height 0.2s ease;
+  }
+}
+.ci-tour-card {
+  position: absolute;
+  width: min(340px, calc(100vw - 32px));
+  padding: var(--space-4);
+  border-radius: 16px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #111827);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 30%);
+  display: grid;
+  gap: var(--space-2);
+}
+.ci-tour-card.is-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: auto;
+  border-radius: 16px 16px 0 0;
+}
+.ci-tour-card h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.ci-tour-count {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+.ci-tour-body {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.ci-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.ci-tour-nav {
+  display: inline-flex;
+  gap: var(--space-2);
+}

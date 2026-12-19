@@ -64,6 +64,8 @@ export interface HostingProvider {
    * do not email customers their login themselves (FASTPANEL); cPanel and Plesk send their own welcome email instead.
    */
   resetPanelLogin?(req: { accountId?: string; panelUsername: string; domain: string; password?: string }): Promise<PanelLogin>;
+  /** Where the customer signs in and as whom. Changes nothing, so it can be shown any time (FASTPANEL); the password is never available. */
+  panelAddress?(req: { accountId?: string; panelUsername: string; domain: string }): Promise<{ url: string; username: string }>;
   /** The customer's own account, to manage from the client area (FASTPANEL). Panels without it are managed in their own panel. */
   panel?(req: { accountId?: string; panelUsername: string; domain: string }): Promise<CustomerPanel>;
 }

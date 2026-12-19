@@ -8,7 +8,7 @@ import { Dialog } from '../../design-system/dialogs/dialog';
 import { Field, describedBy } from '../../design-system/forms/field';
 import { Icon } from '../../design-system/icon/icon';
 import { PageHead } from '../../shared/components/page-head';
-import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, type PanelLogin } from './hosting.api';
+import { type AwaitingSetup, HOSTING_STATUS, type HostingAccount, HostingApi, type PanelAddress, type PanelLogin } from './hosting.api';
 import { OwnPasswordField, ownPasswordControl } from './own-password';
 
 @Component({
@@ -84,9 +84,16 @@ import { OwnPasswordField, ownPasswordControl } from './own-password';
 
     @if (loginFor(); as a) {
       <ci-dialog [heading]="'Control panel login for ' + a.primaryDomain" icon="key" size="md" (closed)="closeLogin()"
-        [description]="login() ? 'Save this password now: it is shown only this once. You can make a new one here at any time.' : 'Set a new password for your control panel. The current password stops working.'">
+        [description]="login() ? 'Save this password now: it is shown only this once. You can make a new one here at any time.' : resetting() ? 'Set a new password for your control panel. The current password stops working.' : 'Sign in with the password you chose. We cannot show it, because the panel keeps only a scrambled copy.'">
         @if (loginError(); as e) { <div class="cf-alert cf-alert-error" role="alert"><ci-icon name="error" /><span>{{ e }}</span></div> }
-        @if (!login()) { <ci-own-password inputId="panel-password" [control]="panelPassword" /> }
+        @if (!login() && !resetting() && address(); as w) {
+          <dl class="login">
+            <dt>Panel address</dt><dd><a [href]="w.url" target="_blank" rel="noopener noreferrer">{{ w.url }}</a></dd>
+            <dt>Username</dt><dd><code>{{ w.username }}</code></dd>
+          </dl>
+          <p class="note">Your password was shown once when it was set. If you have lost it, use “Reset password”: the old one stops working. The panel uses its own security certificate, so your browser may warn you the first time.</p>
+        }
+        @if (resetting() && !login()) { <ci-own-password inputId="panel-password" [control]="panelPassword" /> }
         @if (login(); as l) {
           <dl class="login">
             <dt>Panel address</dt><dd><a [href]="l.url" target="_blank" rel="noopener noreferrer">{{ l.url }}</a></dd>
@@ -99,9 +106,14 @@ import { OwnPasswordField, ownPasswordControl } from './own-password';
           @if (login(); as l) {
             <button type="button" class="cf-btn cf-btn-secondary" (click)="copy(l.password)"><ci-icon name="copy" [size]="16" />{{ copied() ? 'Copied' : 'Copy password' }}</button>
             <button type="button" class="cf-btn cf-btn-primary" (click)="closeLogin()">Done</button>
-          } @else {
+          } @else if (resetting()) {
             <button type="button" class="cf-btn cf-btn-secondary" (click)="closeLogin()">Cancel</button>
             <button type="button" class="cf-btn cf-btn-primary" [disabled]="busy()" (click)="makeLogin(a)">{{ busy() ? 'Working…' : 'Set password' }}</button>
+          } @else if (address(); as w) {
+            <button type="button" class="cf-btn cf-btn-secondary" (click)="startReset()">Reset password</button>
+            <a class="cf-btn cf-btn-primary" [href]="w.url" target="_blank" rel="noopener noreferrer">Open control panel</a>
+          } @else {
+            <button type="button" class="cf-btn cf-btn-secondary" (click)="closeLogin()">{{ loginError() ? 'Close' : 'Cancel' }}</button>
           }
         </ng-container>
       </ci-dialog>
@@ -139,6 +151,10 @@ export class HostingPage implements OnInit, OnDestroy {
   protected readonly loginFor = signal<HostingAccount | null>(null);
   /** Held only while the dialog is open; cleared when it closes. */
   protected readonly login = signal<PanelLogin | null>(null);
+  /** Where to sign in; reading it never changes the password. */
+  protected readonly address = signal<PanelAddress | null>(null);
+  /** Showing the form that sets a new password. */
+  protected readonly resetting = signal(false);
   protected readonly loginError = signal<string | null>(null);
   protected readonly panelPassword = ownPasswordControl();
   protected readonly copied = signal(false);
@@ -180,12 +196,24 @@ export class HostingPage implements OnInit, OnDestroy {
     this.timer = setTimeout(() => void this.load(), 3000);
   }
 
-  protected askLogin(a: HostingAccount) {
+  protected async askLogin(a: HostingAccount) {
     this.login.set(null);
+    this.address.set(null);
+    this.resetting.set(false);
     this.loginError.set(null);
     this.panelPassword.reset('');
     this.copied.set(false);
     this.loginFor.set(a);
+    try {
+      this.address.set(await this.api.panelAddress(a.id));
+    } catch (e) {
+      this.loginError.set(toApiError(e).message);
+    }
+  }
+
+  protected startReset() {
+    this.loginError.set(null);
+    this.resetting.set(true);
   }
 
   protected async makeLogin(a: HostingAccount) {
@@ -205,6 +233,8 @@ export class HostingPage implements OnInit, OnDestroy {
 
   protected closeLogin() {
     this.login.set(null);
+    this.address.set(null);
+    this.resetting.set(false);
     this.loginFor.set(null);
   }
 

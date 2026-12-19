@@ -77,6 +77,12 @@ export class AuthService {
     await this.loadMe();
   }
 
+  /** Remembers that this person has finished or skipped a tour. Updated here first, so it does not come back even if saving fails. */
+  async markTourSeen(tour: 'customer' | 'admin'): Promise<void> {
+    this.me.update((m) => (m ? { ...m, user: { ...m.user, toursSeen: [...new Set([...(m.user.toursSeen ?? []), tour])] } } : m));
+    await firstValueFrom(this.http.post(`${this.api}/auth/me/tours`, { tour }));
+  }
+
   async loadMe(): Promise<Me> {
     const me = await firstValueFrom(this.http.get<Me>(`${this.api}/auth/me`));
     this.me.set(me);

@@ -77,6 +77,11 @@ export class ServersHostingProvider implements HostingProvider {
     if (!adapter.resetPanelLogin) throw new ProvisioningError('This server’s panel emails customers their own login, so it cannot be shown here.', false);
     return adapter.resetPanelLogin(req);
   }
+  async panelAddress(req: { accountId?: string; panelUsername: string; domain: string }) {
+    const adapter = this.adapter(await this.serverFor(req.accountId, false));
+    if (!adapter.panelAddress) throw new ProvisioningError('This server’s panel emails customers their own login, so it cannot be shown here.', false);
+    return adapter.panelAddress(req);
+  }
   async panel(req: { accountId?: string; panelUsername: string; domain: string }) {
     const adapter = this.adapter(await this.serverFor(req.accountId, false));
     if (!adapter.panel) throw new ProvisioningError('This server’s panel cannot be managed from the client area.', false);
