@@ -23,6 +23,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { Icon } from '../../design-system/icon/icon';
 import type { IconName } from '../../design-system/icon/icon-paths';
+import { FeedbackDialog } from './feedback-dialog';
 import { NotificationBell } from '../../features/customer/notification-bell';
 import { Logo } from '../../design-system/brand/logo';
 import { bestMatch, isGroupOpen, readCollapsed, writeCollapsed } from './nav-groups';
@@ -50,7 +51,7 @@ export interface NavSection {
  */
 @Component({
   selector: 'ci-portal-shell',
-  imports: [Logo, RouterOutlet, RouterLink, RouterLinkActive, Icon, NotificationBell],
+  imports: [Logo, RouterOutlet, RouterLink, RouterLinkActive, Icon, NotificationBell, FeedbackDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .org-switch select { height: 40px; max-width: 220px; font-size: 14px; }
@@ -89,6 +90,11 @@ export interface NavSection {
           }
         </nav>
         <div class="hx-side-foot">
+          @if (auth.portal === 'customer') {
+            <button type="button" class="ci-side-feedback" (click)="openFeedback()" [attr.title]="rail() ? 'Give feedback' : null">
+              <ci-icon name="star" [size]="18" /><span class="ci-side-text">Give feedback</span>
+            </button>
+          }
           @if (footName()) {
             <a class="ci-side-who" [routerLink]="auth.link(auth.portal === 'admin' ? '/security' : '/organisation')" [attr.title]="footName()">
               <span class="ci-side-av" [class.is-coral]="auth.portal === 'admin'" aria-hidden="true">{{ footInitials() }}</span>
@@ -177,6 +183,7 @@ export interface NavSection {
         </main>
       </div>
     </div>
+    @if (feedbackOpen()) { <ci-feedback-dialog [page]="feedbackPage()" (closed)="closeFeedback()" /> }
   `,
 })
 export class PortalShell implements OnInit, OnDestroy {
@@ -223,6 +230,9 @@ export class PortalShell implements OnInit, OnDestroy {
   protected readonly searchOpen = signal(false);
   protected readonly active = signal(0);
   protected readonly menuOpen = signal(false);
+  protected readonly feedbackOpen = signal(false);
+  /** Where the customer was when they opened the feedback form: the path only, never the query. */
+  protected readonly feedbackPage = signal('/');
   /** Menu groups the user has closed. The group holding the current page always shows (see isGroupOpen). */
   protected readonly collapsed = signal<Set<string>>(readCollapsed(this.storage(), GROUPS_KEY + this.auth.portal));
   /** The referral page is part of billing, so only people who can open it are pointed at it. */
@@ -354,6 +364,15 @@ export class PortalShell implements OnInit, OnDestroy {
   /** Browser storage, or null where it is blocked (reading it can throw). */
   private storage(): Storage | null {
     try { return localStorage; } catch { return null; }
+  }
+
+  protected openFeedback() {
+    this.navOpen.set(false);
+    this.feedbackPage.set(this.url().split(/[?#]/)[0] || '/');
+    this.feedbackOpen.set(true);
+  }
+  protected closeFeedback() {
+    this.feedbackOpen.set(false);
   }
 
   protected toggleRail() {

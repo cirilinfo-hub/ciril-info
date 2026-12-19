@@ -5,6 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { AssistantWidget } from '../../core/assistant/assistant-widget';
 import { AuthService } from '../../core/auth/auth.service';
+import { FeedbackApi } from '../../features/customer/feedback.api';
 import { NotificationsApi } from '../../features/customer/notifications.api';
 import { type NavSection, PortalShell } from './portal-shell';
 
@@ -48,6 +49,7 @@ async function shell(opts: { saved?: string; rail?: boolean; at?: string; portal
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: AuthService, useValue: auth },
+      { provide: FeedbackApi, useValue: { send: async () => undefined } },
       { provide: NotificationsApi, useValue: { unread: signal(0), refreshCount: async () => undefined } },
       { provide: AssistantWidget, useValue: { mount: () => undefined, unmount: () => undefined } },
     ],
@@ -157,5 +159,31 @@ describe('PortalShell refer pill', () => {
   it('its wording does not repeat the menu entry, so the two links can be told apart', async () => {
     const f = await shell();
     expect(pill(f)?.textContent).not.toContain('Refer and earn');
+  });
+});
+
+
+describe('PortalShell feedback button', () => {
+  beforeEach(() => vi.stubGlobal('localStorage', store));
+  afterEach(() => {
+    store.clear();
+    vi.unstubAllGlobals();
+    document.querySelectorAll('ci-feedback-dialog').forEach((d) => d.remove());
+  });
+  const button = (f: ComponentFixture<PortalShell>) =>
+    Array.from(f.nativeElement.querySelectorAll('.hx-side-foot button') as NodeListOf<HTMLButtonElement>).find((b) => b.textContent?.includes('Give feedback')) ?? null;
+
+  it('is pinned in the customer sidebar and opens the form', async () => {
+    const f = await shell();
+    expect(button(f)).not.toBeNull();
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    button(f)!.click();
+    f.detectChanges();
+    await f.whenStable();
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Give feedback');
+  });
+
+  it('is not in the admin sidebar', async () => {
+    expect(button(await shell({ portal: 'admin' }))).toBeNull();
   });
 });
