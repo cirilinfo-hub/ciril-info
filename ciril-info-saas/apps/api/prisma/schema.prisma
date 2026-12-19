@@ -310,6 +310,8 @@ model User {
   /// Platform staff role (Super Admin, Platform Admin, Finance Admin, Support Agent). Null for customers.
   platformRoleId    String?    @map("platform_role_id") @db.Uuid
   mfaEnabled        Boolean    @default(false) @map("mfa_enabled")
+  /// Guided tours finished or skipped ("customer", "admin"). Accounts that existed when tours began start with both.
+  toursSeen         String[]   @default([]) @map("tours_seen")
   /// TOTP secret, encrypted with the app's data key (AES-256-GCM). Never plaintext.
   mfaSecretEnc      String?    @map("mfa_secret_enc")
   /// Last accepted TOTP time step; a code for the same or an earlier step is rejected (replay protection).

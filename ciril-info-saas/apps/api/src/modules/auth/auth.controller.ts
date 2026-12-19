@@ -20,6 +20,7 @@ import {
   RegisterDto,
   ResetPasswordDto,
   TokenDto,
+  TourDto,
 } from './auth.dto.js';
 import { AuthService, type LoginResult } from './auth.service.js';
 import { AllowIncompleteAuth, CurrentTenant, CurrentUser, Public, ReqMeta, RequirePortal, RequireTenant } from './decorators.js';
@@ -261,5 +262,13 @@ export class AuthController {
   @ApiOperation({ summary: 'Current user, session state, platform role or organisation memberships' })
   me(@CurrentUser() user: AuthUser) {
     return this.auth.me(user);
+  }
+
+  @Post('me/tours')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Record that the signed-in user has finished or skipped a guided tour' })
+  markTourSeen(@CurrentUser() user: AuthUser, @Body() dto: TourDto) {
+    return this.auth.markTourSeen(user, dto.tour);
   }
 }

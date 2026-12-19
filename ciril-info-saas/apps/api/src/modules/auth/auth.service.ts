@@ -10,6 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { addTour, type Tour } from './tours.js';
 import type { Env } from '../../config/env.js';
 import { PlatformPrisma } from '../../database/prisma-clients.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -485,7 +486,7 @@ export class AuthService {
       where: { id: auth.id },
       select: {
         id: true, email: true, firstName: true, lastName: true, phone: true, emailVerifiedAt: true, mfaEnabled: true,
-        lastLoginAt: true, createdAt: true, mfaRecoveryHashes: true,
+        lastLoginAt: true, createdAt: true, mfaRecoveryHashes: true, toursSeen: true,
         platformRole: { select: { key: true, name: true } },
         memberships: {
           where: { status: 'ACTIVE', tenant: { status: { in: ['ACTIVE', 'SUSPENDED'] } } },
@@ -505,7 +506,7 @@ export class AuthService {
       user: {
         id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, phone: user.phone,
         emailVerified: !!user.emailVerifiedAt, mfaEnabled: user.mfaEnabled, recoveryCodesLeft: user.mfaRecoveryHashes.length,
-        lastLoginAt: user.lastLoginAt, createdAt: user.createdAt,
+        lastLoginAt: user.lastLoginAt, createdAt: user.createdAt, toursSeen: user.toursSeen,
       },
       session: { portal: auth.portal, mfaVerified: auth.mfaVerified, mustChangePassword: auth.mustChangePassword },
       platform: auth.portal === 'admin' && user.platformRole
@@ -513,6 +514,14 @@ export class AuthService {
         : null,
       memberships: auth.portal === 'customer' ? memberships : [],
     };
+  }
+
+  /** Remembers that this person has finished or skipped a tour, so it is not shown by itself again. */
+  async markTourSeen(auth: AuthUser, tour: Tour): Promise<{ toursSeen: string[] }> {
+    const user = await this.db.user.findUniqueOrThrow({ where: { id: auth.id }, select: { toursSeen: true } });
+    const toursSeen = addTour(user.toursSeen, tour);
+    if (toursSeen.length !== user.toursSeen.length) await this.db.user.update({ where: { id: auth.id }, data: { toursSeen } });
+    return { toursSeen };
   }
 
   // ─────────────────────────── helpers ───────────────────────────
