@@ -100,3 +100,9 @@
 - [ ] **Step 4: Run to verify** — e2e case passes; `npx ng build` succeeds.
 
 - [ ] **Step 5: Commit and finish** — `git commit -am "Portal nav: Refer and earn pill"`; then run the full web unit suite (`npx ng test --watch=false`) and `npx ng build`, and look at the result in a browser at desktop and phone widths (drawer) and in rail mode before reporting done.
+
+## Execution notes (2026-12-19)
+
+- Tasks 2 and 3 were tested with component tests (`portal-shell.spec.ts`, 9 cases) instead of new Playwright cases: the sidebar logic is fully visible without the stack, and the existing e2e journeys (`referrals`, `customer-portal`) were run against the change and pass.
+- The pill reads "Invite friends, earn credit" so it never matches the menu entry "Refer and earn" that `referrals.spec.ts` finds by name.
+- Results: 78 web unit tests pass, `ng build` succeeds. Not yet looked at: rail mode and the phone drawer in a real browser.
