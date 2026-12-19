@@ -25,8 +25,11 @@ import { Icon } from '../../design-system/icon/icon';
 import type { IconName } from '../../design-system/icon/icon-paths';
 import { NotificationBell } from '../../features/customer/notification-bell';
 import { Logo } from '../../design-system/brand/logo';
+import { bestMatch, isGroupOpen, readCollapsed, writeCollapsed } from './nav-groups';
 
 const RAIL_KEY = 'ci.portal.rail';
+/** The closed menu groups, remembered on this device; one list per portal, so staff and customers on one browser do not mix. */
+const GROUPS_KEY = 'ci.portal.nav.';
 
 export interface NavItem {
   path: string;
@@ -66,15 +69,19 @@ export interface NavSection {
           <button type="button" class="hx-iconbtn hx-side-close" aria-label="Close navigation" (click)="navOpen.set(false)"><ci-icon name="close" /></button>
         </div>
         <nav class="hx-side-nav">
-          @for (section of visibleNav(); track section.label) {
+          @for (section of visibleNav(); track section.label; let g = $index) {
             <div>
-              <div class="cf-side-label">{{ section.label }}</div>
-              @for (item of section.items; track item.path) {
-                <a class="cf-side-item" [routerLink]="auth.link(item.path)" routerLinkActive #rla="routerLinkActive" [attr.title]="rail() ? item.label : null"
-                  [routerLinkActiveOptions]="{ exact: !!item.exact }" [attr.aria-current]="rla.isActive ? 'page' : null" (click)="navOpen.set(false)">
-                  <ci-icon [name]="item.icon" /><span class="ci-side-text">{{ item.label }}</span>
-                </a>
-              }
+              <button type="button" class="cf-side-label cf-side-toggle" [attr.aria-expanded]="isOpen(section.label)" [attr.aria-controls]="'nav-group-' + g" (click)="toggleGroup(section.label)">
+                <span>{{ section.label }}</span><ci-icon class="ci-side-chev" [name]="isOpen(section.label) ? 'chevron-down' : 'chevron-right'" [size]="14" />
+              </button>
+              <div [id]="'nav-group-' + g" [hidden]="!isOpen(section.label)">
+                @for (item of section.items; track item.path) {
+                  <a class="cf-side-item" [routerLink]="auth.link(item.path)" routerLinkActive #rla="routerLinkActive" [attr.title]="rail() ? item.label : null"
+                    [routerLinkActiveOptions]="{ exact: !!item.exact }" [attr.aria-current]="rla.isActive ? 'page' : null" (click)="navOpen.set(false)">
+                    <ci-icon [name]="item.icon" /><span class="ci-side-text">{{ item.label }}</span>
+                  </a>
+                }
+              </div>
             </div>
           }
         </nav>
@@ -213,6 +220,8 @@ export class PortalShell implements OnInit, OnDestroy {
   protected readonly searchOpen = signal(false);
   protected readonly active = signal(0);
   protected readonly menuOpen = signal(false);
+  /** Menu groups the user has closed. The group holding the current page always shows (see isGroupOpen). */
+  protected readonly collapsed = signal<Set<string>>(readCollapsed(this.storage(), GROUPS_KEY + this.auth.portal));
   protected readonly memberships = computed(() => this.auth.me()?.memberships ?? []);
   protected readonly fullName = computed(() => {
     const u = this.auth.me()?.user;
@@ -249,14 +258,7 @@ export class PortalShell implements OnInit, OnDestroy {
   /** Where the user is, for the top bar: the menu section and the page (longest matching menu path). */
   protected readonly here = computed(() => {
     const path = this.url().split(/[?#]/)[0]!.replace(/^\/(admin|portal)(?=\/|$)/, '') || '/';
-    let best: { section: string; item: string; len: number } | null = null;
-    for (const s of this.visibleNav()) {
-      for (const i of s.items) {
-        const hit = i.path === '/' ? path === '/' : path === i.path || path.startsWith(i.path + '/');
-        if (hit && (!best || i.path.length > best.len)) best = { section: s.label, item: i.label, len: i.path.length };
-      }
-    }
-    return best;
+    return bestMatch(this.visibleNav(), path);
   });
 
   /** Search results: pages from the menu, and for staff a customer search. */
@@ -330,6 +332,23 @@ export class PortalShell implements OnInit, OnDestroy {
     this.searchOpen.set(false);
     this.query.set('');
     void this.router.navigate([this.auth.link(h.path)], { queryParams: h.params });
+  }
+
+  protected isOpen(label: string) {
+    return isGroupOpen(label, this.collapsed(), this.here()?.section ?? null, this.rail());
+  }
+
+  protected toggleGroup(label: string) {
+    const next = new Set(this.collapsed());
+    if (this.isOpen(label)) next.add(label);
+    else next.delete(label);
+    this.collapsed.set(next);
+    writeCollapsed(this.storage(), GROUPS_KEY + this.auth.portal, next);
+  }
+
+  /** Browser storage, or null where it is blocked (reading it can throw). */
+  private storage(): Storage | null {
+    try { return localStorage; } catch { return null; }
   }
 
   protected toggleRail() {

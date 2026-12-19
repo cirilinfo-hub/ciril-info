@@ -73,6 +73,12 @@
   .hx-side .hx-iconbtn:hover { background: rgba(255, 255, 255, .08); color: #fff; }
   .hx-side-nav { padding: 12px 16px 16px; }
   .hx-side .cf-side-label { padding: 16px 12px 6px; font: 700 11px/16px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--on-navy-3); }
+  // A group heading is a button that opens and closes its items.
+  .hx-side .cf-side-toggle {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; cursor: pointer; text-align: left;
+    &:hover { color: var(--on-navy-2); }
+  }
+  .hx-side .ci-side-chev { flex: none; }
   .hx-side .cf-side-item {
     position: relative; height: 40px; gap: 12px; padding: 0 12px; border-radius: 12px;
     font: 500 14px/20px var(--font-sans); color: var(--on-navy-2); text-decoration: none;
@@ -90,7 +96,8 @@
     .hx-admin.is-rail .hx-side .hx-side-brand { flex-direction: column; justify-content: center; gap: 4px; height: auto; min-height: 72px; padding: 12px 0; }
     .hx-admin.is-rail .hx-side .ci-side-collapse { margin: 0; }
     .hx-admin.is-rail .hx-side .hx-side-nav { padding: 12px; }
-    .hx-admin.is-rail .hx-side .cf-side-label { height: 1px; margin: 10px 8px; padding: 0; overflow: hidden; background: rgba(255, 255, 255, .1); font-size: 0; }
+    .hx-admin.is-rail .hx-side .cf-side-label { height: 1px; margin: 10px 8px; padding: 0; overflow: hidden; background: rgba(255, 255, 255, .1); font-size: 0; pointer-events: none; }
+    .hx-admin.is-rail .hx-side .ci-side-chev { display: none; }
     .hx-admin.is-rail .hx-side .cf-side-item { justify-content: center; width: 48px; padding: 0; }
     .hx-admin.is-rail .hx-side .ci-side-text, .hx-admin.is-rail .hx-side .ci-side-who-text {
       position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
