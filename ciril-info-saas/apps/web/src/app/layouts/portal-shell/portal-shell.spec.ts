@@ -29,15 +29,15 @@ class FakeStorage {
 }
 const store = new FakeStorage();
 
-async function shell(opts: { saved?: string; rail?: boolean; at?: string } = {}) {
+async function shell(opts: { saved?: string; rail?: boolean; at?: string; portal?: 'customer' | 'admin'; can?: (permission: string) => boolean } = {}) {
   localStorage.clear();
   if (opts.saved) localStorage.setItem(KEY, opts.saved);
   if (opts.rail) localStorage.setItem('ci.portal.rail', '1');
   const auth = {
-    portal: 'customer',
+    portal: opts.portal ?? 'customer',
     api: '/api/v1',
     link: (p: string) => p,
-    can: () => true,
+    can: opts.can ?? (() => true),
     me: signal({ user: { firstName: 'Priya', lastName: 'Tester', email: 'p@example.test' }, memberships: [], platform: null }),
     tenantId: signal<string | null>(null),
     currentMembership: () => ({ tenant: { name: 'Acme' }, role: { name: 'Owner' } }),
@@ -127,5 +127,35 @@ describe('PortalShell sidebar groups', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe('PortalShell refer pill', () => {
+  beforeEach(() => vi.stubGlobal('localStorage', store));
+  afterEach(() => {
+    store.clear();
+    vi.unstubAllGlobals();
+  });
+
+  const pill = (f: ComponentFixture<PortalShell>) => f.nativeElement.querySelector('a.ci-refer-pill') as HTMLAnchorElement | null;
+
+  it('a customer who can see billing gets a link to the referral page at the top of the sidebar', async () => {
+    const f = await shell();
+    expect(pill(f)?.getAttribute('href')).toBe('/referrals');
+    expect(pill(f)?.textContent?.trim()).toBe('Invite friends, earn credit');
+    expect(pill(f)?.compareDocumentPosition(f.nativeElement.querySelector('nav.hx-side-nav')) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('is not offered to someone without billing access, to staff, or in the icon rail', async () => {
+    expect(pill(await shell({ can: (p) => p !== 'billing:read' }))).toBeNull();
+    TestBed.resetTestingModule();
+    expect(pill(await shell({ portal: 'admin' }))).toBeNull();
+    TestBed.resetTestingModule();
+    expect(pill(await shell({ rail: true }))).toBeNull();
+  });
+
+  it('its wording does not repeat the menu entry, so the two links can be told apart', async () => {
+    const f = await shell();
+    expect(pill(f)?.textContent).not.toContain('Refer and earn');
   });
 });

@@ -68,6 +68,9 @@ export interface NavSection {
           </button>
           <button type="button" class="hx-iconbtn hx-side-close" aria-label="Close navigation" (click)="navOpen.set(false)"><ci-icon name="close" /></button>
         </div>
+        @if (showReferPill() && !rail()) {
+          <a class="ci-refer-pill" [routerLink]="auth.link('/referrals')" (click)="navOpen.set(false)"><ci-icon name="users" [size]="16" />Invite friends, earn credit</a>
+        }
         <nav class="hx-side-nav">
           @for (section of visibleNav(); track section.label; let g = $index) {
             <div>
@@ -222,6 +225,8 @@ export class PortalShell implements OnInit, OnDestroy {
   protected readonly menuOpen = signal(false);
   /** Menu groups the user has closed. The group holding the current page always shows (see isGroupOpen). */
   protected readonly collapsed = signal<Set<string>>(readCollapsed(this.storage(), GROUPS_KEY + this.auth.portal));
+  /** The referral page is part of billing, so only people who can open it are pointed at it. */
+  protected readonly showReferPill = computed(() => this.auth.portal === 'customer' && this.auth.can('billing:read'));
   protected readonly memberships = computed(() => this.auth.me()?.memberships ?? []);
   protected readonly fullName = computed(() => {
     const u = this.auth.me()?.user;
