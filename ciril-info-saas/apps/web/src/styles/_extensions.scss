@@ -147,3 +147,72 @@ ci-promo-banner {
 .ci-promo-popup-code {
   margin: 0;
 }
+
+// ---------------------------------------------------------------- guided tour
+.ci-tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+}
+.ci-tour-dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 55%);
+}
+// The lit-up area: a clear box whose huge shadow dims everything around it.
+.ci-tour-spot {
+  position: absolute;
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ci-tour-spot {
+    transition:
+      top 0.2s ease,
+      left 0.2s ease,
+      width 0.2s ease,
+      height 0.2s ease;
+  }
+}
+.ci-tour-card {
+  position: absolute;
+  width: min(340px, calc(100vw - 32px));
+  padding: var(--space-4);
+  border-radius: 16px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #111827);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 30%);
+  display: grid;
+  gap: var(--space-2);
+}
+.ci-tour-card.is-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: auto;
+  border-radius: 16px 16px 0 0;
+}
+.ci-tour-card h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.ci-tour-count {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary);
+}
+.ci-tour-body {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.ci-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.ci-tour-nav {
+  display: inline-flex;
+  gap: var(--space-2);
+}
