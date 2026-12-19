@@ -1,12 +1,13 @@
 import type { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import type { TenantContext } from '../auth/auth.types.js';
+import type { OwnDnsGateway } from '../domains/dns/own-dns.gateway.js';
 import type { HostingGateway } from './hosting-gateway.js';
 import { HostingPanelService } from './hosting-panel.service.js';
 import { ProvisioningError } from './providers/hosting-provider.js';
 
 const ctx = { tenantId: 't1', userId: 'u1' } as TenantContext;
 
-function setup(opts: { account?: Record<string, unknown> | null; providerId?: string; onFastpanel?: boolean; fails?: ProvisioningError } = {}) {
+function setup(opts: { account?: Record<string, unknown> | null; providerId?: string; onFastpanel?: boolean; fails?: ProvisioningError; ownNs?: string[]; pointsHere?: boolean } = {}) {
   const account = opts.account === undefined ? { id: 'a1', primaryDomain: 'asha.in', status: 'ACTIVE', panelUsername: 'asha' } : opts.account;
   const overview = vi.fn(async () => {
     if (opts.fails) throw opts.fails;
@@ -17,14 +18,33 @@ function setup(opts: { account?: Record<string, unknown> | null; providerId?: st
     return { database: 'asha_shop', user: { login: 'asha_shop', password: 'secret-Pass-123' } };
   });
   const resetMailboxPassword = vi.fn(async (_id: number, password?: string) => ({ login: 'hi@asha.in', password: password ?? 'Generated-1a' }));
-  const panel = vi.fn(async () => ({ overview, createDatabase, resetMailboxPassword }));
+  const ssl = vi.fn(async () => ({ certificate: null, issuing: false, httpsRedirect: false, www: null, dns: { serverIp: '191.215.48.219', domainIps: ['20.192.171.20'], pointsHere: opts.pointsHere ?? false } }));
+  const panel = vi.fn(async () => ({ overview, createDatabase, resetMailboxPassword, ssl }));
   const auditCreate = vi.fn(async () => ({}));
   const db = { run: vi.fn(async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ hostingAccount: { findUnique: async () => account }, auditLog: { create: auditCreate } })) };
   const platform = { hostingAccount: { findMany: vi.fn(async () => (opts.onFastpanel === false ? [] : [{ id: 'a1' }])) } };
   const gateway = { provider: { id: opts.providerId ?? 'SERVERS', panel } };
-  const svc = new HostingPanelService(db as unknown as TenantPrisma, platform as unknown as PlatformPrisma, gateway as unknown as HostingGateway);
+  const svc = new HostingPanelService(db as unknown as TenantPrisma, platform as unknown as PlatformPrisma, gateway as unknown as HostingGateway, { provider: opts.ownNs ? {} : null, nameservers: opts.ownNs ?? [] } as unknown as OwnDnsGateway);
   return { svc, panel, overview, auditCreate, createDatabase, resetMailboxPassword };
 }
+
+describe('client-area hosting panel: SSL and our nameservers', () => {
+  it('offers our nameservers, and says whether the domain already uses them', async () => {
+    const t = setup({ ownNs: ['ns1.cirilinfo.com', 'ns2.cirilinfo.com'] });
+    const usesOurs = vi.spyOn(t.svc as unknown as { usesOurs: () => Promise<boolean> }, 'usesOurs');
+    usesOurs.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect((await t.svc.ssl(ctx, 'a1')).nameservers).toEqual({ ours: ['ns1.cirilinfo.com', 'ns2.cirilinfo.com'], usingOurs: false });
+    expect((await t.svc.ssl(ctx, 'a1')).nameservers).toEqual({ ours: ['ns1.cirilinfo.com', 'ns2.cirilinfo.com'], usingOurs: true });
+    expect(usesOurs).toHaveBeenCalledWith('asha.in', ['ns1.cirilinfo.com', 'ns2.cirilinfo.com']);
+  });
+
+  it('with our nameservers switched off, nothing is offered and nothing is looked up', async () => {
+    const t = setup();
+    const usesOurs = vi.spyOn(t.svc as unknown as { usesOurs: () => Promise<boolean> }, 'usesOurs');
+    expect((await t.svc.ssl(ctx, 'a1')).nameservers).toBeNull();
+    expect(usesOurs).not.toHaveBeenCalled();
+  });
+});
 
 describe('client-area hosting panel', () => {
   it("opens the organisation's own active account on its server, as its panel user", async () => {

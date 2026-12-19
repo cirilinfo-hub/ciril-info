@@ -56,6 +56,9 @@ export interface PanelSsl {
   issuing: boolean;
   httpsRedirect: boolean;
   dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
+  www: { host: string; ips: string[]; pointsHere: boolean } | null;
+  /** Our own nameservers, when we offer them: the names to set at the domain’s registrar, and whether the domain already uses them. */
+  nameservers: { ours: string[]; usingOurs: boolean } | null;
 }
 
 export interface PanelMailbox {

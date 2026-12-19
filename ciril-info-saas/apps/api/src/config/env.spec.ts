@@ -96,6 +96,13 @@ describe('validateEnv: Plesk DNS', () => {
 });
 
 describe('validateEnv: test-only switches', () => {
+  it('our own nameservers: off by default, and the API address needs a key', () => {
+    expect(validateEnv({ ...base }).PDNS_API_URL).toBe('');
+    expect(validateEnv({ ...base }).PDNS_NAMESERVERS).toBe('ns1.cirilinfo.com,ns2.cirilinfo.com');
+    expect(() => validateEnv({ ...base, PDNS_API_URL: 'http://172.19.0.1:8081' })).toThrow(/PDNS_API_KEY[\s\S]*required when PDNS_API_URL is set/);
+    expect(() => validateEnv({ ...base, PDNS_API_URL: 'http://172.19.0.1:8081', PDNS_API_KEY: 'k' })).not.toThrow();
+  });
+
   it('refuses to disable rate limiting in production', () => {
     expect(() =>
       validateEnv({

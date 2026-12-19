@@ -39,11 +39,29 @@ import { HostingApi, type PanelSsl } from './hosting.api';
             <p><span class="cf-badge cf-badge-warning">Not secure yet</span> Visitors see a warning on https.</p>
             @if (s.dns.pointsHere) {
               <p class="muted">Your domain points to your hosting, so a free certificate can be issued now.</p>
+            } @else if (s.nameservers?.usingOurs) {
+              <p class="muted">
+                Your domain uses our nameservers, so we point it at your hosting for you. DNS changes can take a few hours to spread;
+                this page shows the certificate button as soon as it has.
+              </p>
             } @else {
               <p class="muted">
                 A free certificate needs the domain to point to your hosting first.
                 @if (s.dns.domainIps.length) { It points to <code>{{ s.dns.domainIps.join(', ') }}</code> now; } @else { It does not point anywhere yet; }
                 set its A record to <code>{{ s.dns.serverIp }}</code>. DNS changes can take a few hours to spread.
+              </p>
+              @if (s.nameservers; as ns) {
+                <p class="muted">
+                  Or, simpler: where you registered the domain, change its nameservers to
+                  @for (n of ns.ours; track n; let last = $last) { <code>{{ n }}</code>{{ last ? '' : ' and ' }} }
+                  and we point the domain and www at your hosting for you.
+                </p>
+              }
+            }
+            @if (s.www && !s.www.pointsHere && !s.nameservers?.usingOurs) {
+              <p class="muted">
+                <strong>{{ s.www.host }}</strong> does not point to your hosting either{{ s.www.ips.length ? ' (it points to ' + s.www.ips.join(', ') + ')' : '' }}.
+                Point its A record to <code>{{ s.dns.serverIp }}</code> too, or visitors who type www will not get the secure site.
               </p>
             }
             @if (canManage()) {

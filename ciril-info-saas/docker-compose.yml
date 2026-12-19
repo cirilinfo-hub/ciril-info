@@ -70,6 +70,10 @@ x-app-env: &app-env
   PLESK_PORT: ${PLESK_PORT:-8443}
   PLESK_API_KEY: ${PLESK_API_KEY:-}
   PLESK_IP: ${PLESK_IP:-}
+  # Our own nameservers (PowerDNS on the hosting server). Empty URL = off.
+  PDNS_API_URL: ${PDNS_API_URL:-}
+  PDNS_API_KEY: ${PDNS_API_KEY:-}
+  PDNS_NAMESERVERS: ${PDNS_NAMESERVERS:-ns1.cirilinfo.com,ns2.cirilinfo.com}
   PLESK_TLS: ${PLESK_TLS:-verify}
   # Uploaded files: the persistent volume below (local), or a private S3 bucket (s3).
   STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
