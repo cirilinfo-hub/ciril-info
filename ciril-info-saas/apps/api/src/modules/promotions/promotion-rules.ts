@@ -8,7 +8,7 @@ export function isLive(p: PromoWindow, now: Date): boolean {
 /** A button may lead to a page on this site ("/pricing") or an https:// address; nothing else. */
 export function isSafeLink(url: string): boolean {
   if (url.length < 1 || url.length > 500) return false;
-  if (/[\s\u0000-\u001f\u007f]/.test(url)) return false;
+  if (/\s/.test(url) || [...url].some((ch) => ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 127)) return false;
   if (url.startsWith('/')) return url[1] !== '/' && url[1] !== '\\';
   try {
     return new URL(url).protocol === 'https:';
