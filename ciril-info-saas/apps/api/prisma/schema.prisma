@@ -686,6 +686,14 @@ model Promotion {
   bannerText  String?   @map("banner_text") @db.VarChar(255)
   startsAt    DateTime  @map("starts_at") @db.Timestamptz(3)
   endsAt      DateTime? @map("ends_at") @db.Timestamptz(3)
+  /// Public-site display: a slim banner and/or a landing-page popup.
+  showBanner  Boolean   @default(false) @map("show_banner")
+  showPopup   Boolean   @default(false) @map("show_popup")
+  popupTitle  String?   @map("popup_title") @db.VarChar(160)
+  popupBody   String?   @map("popup_body") @db.VarChar(600)
+  ctaLabel    String?   @map("cta_label") @db.VarChar(60)
+  /// Internal path ("/pricing") or https:// address; checked on save and on display.
+  ctaUrl      String?   @map("cta_url") @db.VarChar(500)
   isActive    Boolean   @default(true) @map("is_active")
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
