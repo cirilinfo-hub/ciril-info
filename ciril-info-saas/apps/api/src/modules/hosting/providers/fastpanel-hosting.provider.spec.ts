@@ -209,11 +209,12 @@ describe('FASTPANEL adapter', () => {
       let ips = ['198.51.100.7'];
       const panel = await new FastpanelHostingProvider({ ...cfg, resolve: async () => ips }).panel({ panelUsername, domain: 'tls.example.com' });
 
-      expect(await panel.ssl()).toEqual({ certificate: null, issuing: false, httpsRedirect: false, dns: { serverIp: '203.0.113.20', domainIps: ['198.51.100.7'], pointsHere: false } });
+      expect(await panel.ssl()).toEqual({ certificate: null, issuing: false, httpsRedirect: false, dns: { serverIp: '203.0.113.20', domainIps: ['198.51.100.7'], pointsHere: false }, www: { host: 'www.tls.example.com', ips: ['198.51.100.7'], pointsHere: false } });
       await expect(panel.issueCertificate()).rejects.toMatchObject({ forCustomer: true, message: expect.stringContaining('points to 198.51.100.7') });
       await expect(panel.setHttpsRedirect(true)).rejects.toMatchObject({ forCustomer: true });
 
       ips = ['203.0.113.20'];
+      expect((await panel.ssl()).www).toEqual({ host: 'www.tls.example.com', ips: ['203.0.113.20'], pointsHere: true });
       await panel.issueCertificate();
       expect(fp.called('POST', '/api/certificates')[0]!.body).toMatchObject({ type: 'letsencrypt', email: 'admin@tls.example.com', length: 2048 });
       expect((await panel.ssl()).issuing).toBe(true);

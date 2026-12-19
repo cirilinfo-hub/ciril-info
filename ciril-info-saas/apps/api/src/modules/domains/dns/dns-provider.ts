@@ -1,6 +1,6 @@
 import type { DnsRecordInput, DnsType } from './dns-rules.js';
 
-export type DnsProviderId = 'MOCK' | 'CPANEL' | 'PLESK' | 'NONE' | 'RESELLERCLUB';
+export type DnsProviderId = 'MOCK' | 'CPANEL' | 'PLESK' | 'NONE' | 'RESELLERCLUB' | 'POWERDNS';
 
 /**
  * Where a domain's DNS zone lives. The zone itself is the source of truth: we read it, and change it one record at a time.

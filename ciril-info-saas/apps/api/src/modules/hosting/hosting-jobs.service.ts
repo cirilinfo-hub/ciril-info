@@ -211,6 +211,8 @@ export class HostingJobsService {
         await this.tellOwners(account.tenantId, { type: 'hosting.ready', title: `Your hosting for ${account.primaryDomain} is ready`, body: 'You can now manage it from your client area.', link: '/hosting' }, true, account.primaryDomain);
         // A domain registered with us points at the new hosting. Never fails the job: a problem goes to staff.
         await this.dnsSetup.setUp(account.primaryDomain);
+        // And a zone on our own nameservers, for a customer who points the domain's nameservers at us.
+        await this.dnsSetup.setUpOwnZone(account.primaryDomain);
         return;
       }
       case 'SUSPEND': {

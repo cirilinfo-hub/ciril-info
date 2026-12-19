@@ -192,13 +192,13 @@ export class FastpanelCustomerPanel implements CustomerPanel {
       certificate: c ? { type: c.type === 'letsencrypt' || c.type === 'letsencrypt_wildcard' ? 'letsencrypt' : 'other', expiresAt: c.expired_at ?? null } : null,
       issuing,
       httpsRedirect: site.https_redirect ?? false,
-      dns: await this.dnsFor(site),
+      ...(await this.dnsFor(site)),
     };
   }
 
   async issueCertificate(): Promise<void> {
     const site = await this.requireSite();
-    const dns = await this.dnsFor(site);
+    const { dns } = await this.dnsFor(site);
     if (!dns.pointsHere) {
       throw refusal(dns.domainIps.length
         ? `${site.domain} points to ${dns.domainIps.join(', ')}, not to your hosting (${dns.serverIp}). Change its A record to ${dns.serverIp}, wait for the change to spread, then try again.`
@@ -459,11 +459,19 @@ export class FastpanelCustomerPanel implements CustomerPanel {
   }
 
   /** The domain's addresses as the world sees them, against the website's own. */
-  private async dnsFor(site: FpSiteRow): Promise<PanelSsl['dns']> {
+  private async dnsFor(site: FpSiteRow): Promise<Pick<PanelSsl, 'dns' | 'www'>> {
     const serverIp = site.ips?.[0]?.ip ?? null;
     const resolve = this.opts.resolve ?? ((h: string) => resolve4(h));
-    const domainIps = await resolve(site.domain).catch(() => [] as string[]);
-    return { serverIp, domainIps, pointsHere: Boolean(serverIp) && domainIps.length > 0 && domainIps.every((ip) => ip === serverIp) };
+    const lookup = (h: string) => resolve(h).catch(() => [] as string[]);
+    const points = (ips: string[]) => Boolean(serverIp) && ips.length > 0 && ips.every((ip) => ip === serverIp);
+    const domainIps = await lookup(site.domain);
+    const wwwHost = `www.${site.domain}`;
+    const hasWww = (site.aliases ?? []).some((a) => a.name.toLowerCase() === wwwHost);
+    const wwwIps = hasWww ? await lookup(wwwHost) : [];
+    return {
+      dns: { serverIp, domainIps, pointsHere: points(domainIps) },
+      www: hasWww ? { host: wwwHost, ips: wwwIps, pointsHere: points(wwwIps) } : null,
+    };
   }
 
   private async me(): Promise<FpMe> {

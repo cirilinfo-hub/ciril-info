@@ -1,6 +1,8 @@
+import { resolveNs } from 'node:dns/promises';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { PlatformPrisma, TenantPrisma } from '../../database/prisma-clients.js';
 import type { RequestMeta, TenantContext } from '../auth/auth.types.js';
+import { OwnDnsGateway } from '../domains/dns/own-dns.gateway.js';
 import { HostingGateway } from './hosting-gateway.js';
 import { type CustomerPanel, type MailboxChange, PHP_SETTINGS, type PhpSetting } from './providers/customer-panel.js';
 import { ProvisioningError } from './providers/hosting-provider.js';
@@ -16,6 +18,7 @@ export class HostingPanelService {
     private readonly db: TenantPrisma,
     private readonly platform: PlatformPrisma,
     private readonly gateway: HostingGateway,
+    private readonly ownDns: OwnDnsGateway,
   ) {}
 
   /** Which of these accounts can be managed in the client area (their server's panel supports it). */
@@ -62,8 +65,17 @@ export class HostingPanelService {
 
   // ─── SSL ───
 
-  ssl(ctx: TenantContext, id: string) {
-    return this.run(ctx, id, (p) => p.ssl());
+  /** The certificate and DNS state, with our own nameservers as a way to get the domain pointing here without editing records. */
+  async ssl(ctx: TenantContext, id: string) {
+    const { state, domain } = await this.run(ctx, id, async (p, account) => ({ state: await p.ssl(), domain: account.primaryDomain }));
+    const ours = this.ownDns.provider ? this.ownDns.nameservers : [];
+    return { ...state, nameservers: ours.length ? { ours, usingOurs: await this.usesOurs(domain, ours) } : null };
+  }
+
+  /** Whether the domain's nameservers, as the world sees them, are all ours. */
+  protected async usesOurs(domain: string, ours: string[]): Promise<boolean> {
+    const have = (await resolveNs(domain).catch(() => [] as string[])).map((n) => n.toLowerCase().replace(/\.$/, ''));
+    return have.length > 0 && ours.every((n) => have.includes(n));
   }
   async issueCertificate(ctx: TenantContext, id: string, meta: RequestMeta) {
     await this.run(ctx, id, (p) => p.issueCertificate(), true);
@@ -180,7 +192,7 @@ export class HostingPanelService {
    * wrote for the customer are always shown; the panel's own words only for changes the customer asked for (`showRefusal`:
    * "that name is taken"), since otherwise they may describe our servers.
    */
-  private async run<T>(ctx: TenantContext, id: string, act: (p: CustomerPanel) => Promise<T>, showRefusal = false): Promise<T> {
+  private async run<T>(ctx: TenantContext, id: string, act: (p: CustomerPanel, account: { primaryDomain: string }) => Promise<T>, showRefusal = false): Promise<T> {
     const account = await this.db.run(ctx, (tx) => tx.hostingAccount.findUnique({ where: { id }, select: { id: true, primaryDomain: true, status: true, panelUsername: true } }));
     if (!account) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
     if (account.status !== 'ACTIVE' || !account.panelUsername) {
@@ -191,7 +203,7 @@ export class HostingPanelService {
     }
     try {
       const panel = await this.gateway.provider.panel!({ accountId: account.id, panelUsername: account.panelUsername, domain: account.primaryDomain });
-      return await act(panel);
+      return await act(panel, { primaryDomain: account.primaryDomain });
     } catch (e) {
       if (!(e instanceof ProvisioningError)) throw e;
       if (e.retryable) throw new ServiceUnavailableException({ code: 'PANEL_UNAVAILABLE', message: 'Your hosting server could not be reached just now. Please try again in a minute.' });

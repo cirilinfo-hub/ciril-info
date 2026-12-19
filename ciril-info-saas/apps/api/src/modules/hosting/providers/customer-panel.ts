@@ -57,6 +57,8 @@ export interface PanelSsl {
   httpsRedirect: boolean;
   /** Where the domain points now, and the address it has to point at for a free certificate. */
   dns: { serverIp: string | null; domainIps: string[]; pointsHere: boolean };
+  /** The website's www address, when it has one. A certificate for the domain should cover it too, so it has to point here as well. Null when the site has no www address. */
+  www: { host: string; ips: string[]; pointsHere: boolean } | null;
 }
 
 export interface PanelMailbox {

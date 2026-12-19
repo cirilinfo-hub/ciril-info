@@ -135,6 +135,10 @@ export const envSchema = z
     PLESK_API_KEY: z.string().trim().default(''),
     PLESK_TLS: z.enum(['verify', 'skip', 'off']).default('verify'),
     PLESK_IP: z.string().trim().default(''),
+    /** Our own nameservers (PowerDNS). With the API address set, every new hosting account also gets a zone there, and customers can delegate their domain to PDNS_NAMESERVERS. Empty: off. */
+    PDNS_API_URL: z.string().trim().default(''),
+    PDNS_API_KEY: z.string().trim().default(''),
+    PDNS_NAMESERVERS: z.string().trim().default('ns1.cirilinfo.com,ns2.cirilinfo.com'),
     /** mock (test mode), rdap (real searches, registrations by hand) or resellerclub (searches and orders placed through ResellerClub). */
     REGISTRAR_PROVIDER: z.string().default('mock'),
     /** ResellerClub reseller id (auth-userid) and API key (control panel, Settings > API). Server .env only, never in chat, git or a screenshot. */
@@ -226,6 +230,7 @@ export const envSchema = z
       }
       if (env.NODE_ENV === 'production' && env.PLESK_TLS === 'off') ctx.addIssue({ code: 'custom', path: ['PLESK_TLS'], message: 'production must talk to Plesk over HTTPS' });
     }
+    if (env.PDNS_API_URL && !env.PDNS_API_KEY) ctx.addIssue({ code: 'custom', path: ['PDNS_API_KEY'], message: 'required when PDNS_API_URL is set' });
     if (env.DNS_PROVIDER === 'resellerclub' && env.REGISTRAR_PROVIDER !== 'resellerclub') {
       ctx.addIssue({ code: 'custom', path: ['DNS_PROVIDER'], message: 'resellerclub DNS hosts only domains registered through ResellerClub: set REGISTRAR_PROVIDER=resellerclub' });
     }

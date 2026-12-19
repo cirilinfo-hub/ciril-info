@@ -404,7 +404,7 @@ export class FakeFastpanel {
     }
     if (method === 'GET' && path === '/api/sites/list') {
       return ok(mine.map((s) => ({
-        id: s.id, domain: s.domain, enabled: true, status: 'active', ips: [{ ip: '203.0.113.20' }], index_dir: `${home}/www/${s.domain}`,
+        id: s.id, domain: s.domain, enabled: true, status: 'active', ips: [{ ip: '203.0.113.20' }], aliases: [{ name: `www.${s.domain}` }], index_dir: `${home}/www/${s.domain}`,
         admin_email: `admin@${s.domain}`, https_redirect: s.httpsRedirect ?? false, certificate: s.certificate ?? null, main_backend: { handler: 'php_fpm', handler_version: '83' }, owner: { id: u.id, username: u.username },
       })));
     }
