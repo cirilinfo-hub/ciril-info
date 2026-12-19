@@ -20,6 +20,7 @@ import { HostingModule } from './modules/hosting/hosting.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { KbModule } from './modules/kb/kb.module.js';
 import { AnnouncementsModule } from './modules/announcements/announcements.module.js';
+import { FeedbackModule } from './modules/feedback/feedback.module.js';
 import { PromotionsModule } from './modules/promotions/promotions.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { ReferralsModule } from './modules/referrals/referrals.module.js';
@@ -95,6 +96,7 @@ import { UsersModule } from './modules/users/users.module.js';
     KbModule,
     AnnouncementsModule,
     PromotionsModule,
+    FeedbackModule,
     ReportsModule,
     ReferralsModule,
     UploadsModule,
