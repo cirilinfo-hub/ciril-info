@@ -74,3 +74,76 @@ main:focus {
 :is(ci-faq-section, ci-testimonials-section):has(> .cx-section--subtle:last-child) + ci-cta-band .cx-band-wrap {
   padding-top: var(--sec-y);
 }
+
+// ---------------------------------------------------------------- public promotions
+// A slim banner above the public header. It pulses slowly (one cycle every 2.4 s, far
+// below the 3-flashes-a-second limit) and not at all when the visitor asks for less motion.
+ci-promo-banner {
+  display: block;
+}
+.ci-promo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-10, 2.5rem) var(--space-2) var(--space-4);
+  background: var(--brand-700, #1d4ed8);
+  color: #fff;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  position: relative;
+  text-align: center;
+}
+.ci-promo-code {
+  padding: 0 var(--space-2);
+  border: 1px dashed currentColor;
+  border-radius: var(--radius-sm, 4px);
+  font-weight: 600;
+}
+.ci-promo-cta {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ci-promo-close {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ci-promo-close:hover {
+  background: rgb(255 255 255 / 18%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ci-promo-banner .ci-promo-text {
+    animation: ci-promo-pulse 2.4s ease-in-out infinite;
+  }
+}
+@keyframes ci-promo-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+.ci-promo-popup-body {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+  white-space: pre-line;
+}
+.ci-promo-popup-code {
+  margin: 0;
+}

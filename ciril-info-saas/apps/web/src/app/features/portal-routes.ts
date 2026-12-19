@@ -6,6 +6,7 @@ import { PORTAL, PORTAL_BASE, type Portal } from '../core/auth/auth.models';
 import { AuthService } from '../core/auth/auth.service';
 import type { NavSection } from '../layouts/portal-shell/portal-shell';
 import { AdminAnnouncementsApi } from './admin/admin-announcements.api';
+import { AdminPromotionsApi } from './admin/admin-promotions.api';
 import { AdminContentApi } from './admin/admin-content.api';
 import { AdminBillingApi } from './admin/admin-billing.api';
 import { AdminDomainsApi } from './admin/admin-domains.api';
@@ -111,6 +112,7 @@ const ADMIN_NAV: NavSection[] = [
     label: 'Website content',
     items: [
       { path: '/projects', label: 'Projects', icon: 'palette', permission: 'content:read' },
+      { path: '/promotions', label: 'Promotions', icon: 'tag', permission: 'pricing:write' },
       { path: '/testimonials', label: 'Testimonials', icon: 'star', permission: 'content:read' },
       { path: '/faqs', label: 'FAQs', icon: 'info', permission: 'content:read' },
       { path: '/help-centre', label: 'Help centre', icon: 'file', permission: 'kb:write' },
@@ -194,7 +196,7 @@ export function adminRoutes(base: string): Routes {
   return [
     {
       path: '',
-      providers: [...portalProviders('admin', base), AdminContentApi, AdminOpsApi, AdminSupportApi, AdminBillingApi, AdminHostingApi, AdminDomainsApi, AdminLaunchApi, AdminKbApi, AdminSalesApi, AdminAnnouncementsApi, AdminReferralsApi, NotificationsApi],
+      providers: [...portalProviders('admin', base), AdminContentApi, AdminOpsApi, AdminSupportApi, AdminBillingApi, AdminHostingApi, AdminDomainsApi, AdminLaunchApi, AdminKbApi, AdminSalesApi, AdminAnnouncementsApi, AdminPromotionsApi, AdminReferralsApi, NotificationsApi],
       children: [
         ...authPages('admin'),
         { path: 'setup-account', title: 'Set Up Account · Ciril Info Admin', data: { mode: 'setup' }, loadComponent: () => import('./auth/new-password.page').then((m) => m.NewPasswordPage) },
@@ -207,6 +209,7 @@ export function adminRoutes(base: string): Routes {
             { path: '', title: 'Dashboard · Ciril Info Admin', loadComponent: () => import('./admin/admin-overview.page').then((m) => m.AdminOverviewPage) },
             { path: 'products', title: 'Products & Pricing · Ciril Info Admin', canActivate: [requirePermission('products:read')], loadComponent: () => import('./admin/content/products.page').then((m) => m.ProductsPage) },
             { path: 'projects', title: 'Projects · Ciril Info Admin', canActivate: [requirePermission('content:read')], loadComponent: () => import('./admin/content/projects.page').then((m) => m.ProjectsPage) },
+            { path: 'promotions', title: 'Promotions · Ciril Info Admin', canActivate: [requirePermission('pricing:write')], loadComponent: () => import('./admin/content/promotions.page').then((m) => m.PromotionsPage) },
             { path: 'testimonials', title: 'Testimonials · Ciril Info Admin', canActivate: [requirePermission('content:read')], loadComponent: () => import('./admin/content/testimonials.page').then((m) => m.TestimonialsPage) },
             { path: 'faqs', title: 'FAQs · Ciril Info Admin', canActivate: [requirePermission('content:read')], loadComponent: () => import('./admin/content/faqs.page').then((m) => m.FaqsPage) },
             { path: 'help-centre', title: 'Help centre · Ciril Info Admin', canActivate: [requirePermission('kb:write')], loadComponent: () => import('./admin/content/help-centre.page').then((m) => m.HelpCentrePage) },
