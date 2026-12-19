@@ -31,7 +31,7 @@ import { ReferralsApi } from './customer/referrals.api';
 
 // Navigation groups follow the portal design reference (Overview, My services, Billing, Help, Account; and for staff
 // Overview, Sales, Catalogue, Operations, Website content, Administration).
-const CUSTOMER_NAV: NavSection[] = [
+export const CUSTOMER_NAV: NavSection[] = [
   { label: 'Overview', items: [{ path: '/', label: 'Dashboard', icon: 'home', exact: true }] },
   {
     label: 'My services',
@@ -69,7 +69,7 @@ const CUSTOMER_NAV: NavSection[] = [
   },
 ];
 
-const ADMIN_NAV: NavSection[] = [
+export const ADMIN_NAV: NavSection[] = [
   {
     label: 'Overview',
     items: [

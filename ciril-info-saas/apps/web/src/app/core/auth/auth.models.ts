@@ -32,6 +32,8 @@ export interface Me {
     recoveryCodesLeft: number;
     lastLoginAt: string | null;
     createdAt: string;
+    /** Guided tours finished or skipped ("customer", "admin"). */
+    toursSeen: string[];
   };
   session: { portal: Portal; mfaVerified: boolean; mustChangePassword: boolean };
   platform: { role: { key: string; name: string }; permissions: string[] } | null;

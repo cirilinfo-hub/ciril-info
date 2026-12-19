@@ -12,6 +12,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -23,7 +24,10 @@ import { AuthService } from '../../core/auth/auth.service';
 import { RUNTIME_CONFIG } from '../../core/config/runtime-config';
 import { Icon } from '../../design-system/icon/icon';
 import type { IconName } from '../../design-system/icon/icon-paths';
+import { Tour } from '../../design-system/tour/tour';
+import { type TourStep, visibleSteps } from '../../design-system/tour/tour-steps';
 import { FeedbackDialog } from './feedback-dialog';
+import { ADMIN_TOUR, CUSTOMER_TOUR } from './tour-data';
 import { NotificationBell } from '../../features/customer/notification-bell';
 import { Logo } from '../../design-system/brand/logo';
 import { bestMatch, isGroupOpen, readCollapsed, writeCollapsed } from './nav-groups';
@@ -51,7 +55,7 @@ export interface NavSection {
  */
 @Component({
   selector: 'ci-portal-shell',
-  imports: [Logo, RouterOutlet, RouterLink, RouterLinkActive, Icon, NotificationBell, FeedbackDialog],
+  imports: [Logo, RouterOutlet, RouterLink, RouterLinkActive, Icon, NotificationBell, FeedbackDialog, Tour],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .org-switch select { height: 40px; max-width: 220px; font-size: 14px; }
@@ -70,7 +74,7 @@ export interface NavSection {
           <button type="button" class="hx-iconbtn hx-side-close" aria-label="Close navigation" (click)="navOpen.set(false)"><ci-icon name="close" /></button>
         </div>
         @if (showReferPill() && !rail()) {
-          <a class="ci-refer-pill" [routerLink]="auth.link('/referrals')" (click)="navOpen.set(false)"><ci-icon name="users" [size]="16" />Invite friends, earn credit</a>
+          <a class="ci-refer-pill" data-tour="refer" [routerLink]="auth.link('/referrals')" (click)="navOpen.set(false)"><ci-icon name="users" [size]="16" />Invite friends, earn credit</a>
         }
         <nav class="hx-side-nav">
           @for (section of visibleNav(); track section.label; let g = $index) {
@@ -80,7 +84,7 @@ export interface NavSection {
               </button>
               <div [id]="'nav-group-' + g" [hidden]="!isOpen(section.label)">
                 @for (item of section.items; track item.path) {
-                  <a class="cf-side-item" [routerLink]="auth.link(item.path)" routerLinkActive #rla="routerLinkActive" [attr.title]="rail() ? item.label : null"
+                  <a class="cf-side-item" [routerLink]="auth.link(item.path)" routerLinkActive #rla="routerLinkActive" [attr.data-tour]="'nav:' + item.path" [attr.title]="rail() ? item.label : null"
                     [routerLinkActiveOptions]="{ exact: !!item.exact }" [attr.aria-current]="rla.isActive ? 'page' : null" (click)="navOpen.set(false)">
                     <ci-icon [name]="item.icon" /><span class="ci-side-text">{{ item.label }}</span>
                   </a>
@@ -90,8 +94,11 @@ export interface NavSection {
           }
         </nav>
         <div class="hx-side-foot">
+          <button type="button" class="ci-side-feedback" data-tour="take-tour" (click)="takeTour()" [attr.title]="rail() ? 'Take the tour' : null">
+            <ci-icon name="sparkle" [size]="18" /><span class="ci-side-text">Take the tour</span>
+          </button>
           @if (auth.portal === 'customer') {
-            <button type="button" class="ci-side-feedback" (click)="openFeedback()" [attr.title]="rail() ? 'Give feedback' : null">
+            <button type="button" class="ci-side-feedback" data-tour="feedback" (click)="openFeedback()" [attr.title]="rail() ? 'Give feedback' : null">
               <ci-icon name="star" [size]="18" /><span class="ci-side-text">Give feedback</span>
             </button>
           }
@@ -125,7 +132,7 @@ export interface NavSection {
             </div>
           }
 
-          <div class="ci-search" #searchRoot>
+          <div class="ci-search" data-tour="search" #searchRoot>
             <ci-icon name="search" [size]="18" />
             <label class="cx-sr" for="portal-search">Search</label>
             <input #searchInput id="portal-search" type="search" autocomplete="off" role="combobox" aria-controls="portal-search-list"
@@ -145,9 +152,9 @@ export interface NavSection {
           </div>
 
           <div class="hx-topbar-right">
-            <ci-notification-bell />
+            <ci-notification-bell data-tour="bell" />
             <div class="hx-hdr-pop" #menuRoot>
-              <button type="button" class="hx-profile-btn" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
+              <button type="button" class="hx-profile-btn" data-tour="profile" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
                 <span class="cf-avatar" style="width:32px;height:32px;font-size:12px" aria-hidden="true">{{ initials() }}</span>
                 <span class="hx-profile-name"><strong>{{ fullName() }}</strong><small>{{ profileSub() }}</small></span>
                 <ci-icon name="chevron-down" [size]="16" />
@@ -170,6 +177,7 @@ export interface NavSection {
                     <button type="button" role="menuitem" (click)="go('/organisation')"><ci-icon name="building" [size]="16" /><span>Organisation<small>Company details and addresses</small></span></button>
                   }
                   <button type="button" role="menuitem" (click)="go('/notifications')"><ci-icon name="bell" [size]="16" /><span>Notifications</span></button>
+                  <button type="button" role="menuitem" (click)="menuOpen.set(false); takeTour()"><ci-icon name="sparkle" [size]="16" /><span>Take the tour<small>A short walk through this portal</small></span></button>
                   <a role="menuitem" [href]="site" target="_blank" rel="noopener"><ci-icon name="external" [size]="16" /><span>View website</span></a>
                   <hr class="ci-pm-sep" />
                   <button type="button" role="menuitem" class="is-danger" (click)="signOut()"><ci-icon name="logout" [size]="16" /><span>Sign out</span></button>
@@ -183,6 +191,7 @@ export interface NavSection {
         </main>
       </div>
     </div>
+    @if (tourSteps(); as steps) { <ci-tour [steps]="steps" (finished)="endTour()" /> }
     @if (feedbackOpen()) { <ci-feedback-dialog [page]="feedbackPage()" (closed)="closeFeedback()" /> }
   `,
 })
@@ -202,6 +211,12 @@ export class PortalShell implements OnInit, OnDestroy {
   private readonly assistant = inject(AssistantWidget);
 
   constructor() {
+    // A new person is shown the tour once, when their first page is ready (see maybeStartTour).
+    effect(() => {
+      this.auth.me();
+      this.auth.next();
+      untracked(() => this.maybeStartTour());
+    });
     // Customer portal: the account number of the organisation being viewed, for the sidebar card.
     effect(() => {
       if (this.auth.portal !== 'customer' || !this.auth.tenantId()) return;
@@ -231,6 +246,9 @@ export class PortalShell implements OnInit, OnDestroy {
   protected readonly active = signal(0);
   protected readonly menuOpen = signal(false);
   protected readonly feedbackOpen = signal(false);
+  /** The steps being shown, or null when no tour is running. */
+  protected readonly tourSteps = signal<TourStep[] | null>(null);
+  private tourAutoTried = false;
   /** Where the customer was when they opened the feedback form: the path only, never the query. */
   protected readonly feedbackPage = signal('/');
   /** Menu groups the user has closed. The group holding the current page always shows (see isGroupOpen). */
@@ -364,6 +382,55 @@ export class PortalShell implements OnInit, OnDestroy {
   /** Browser storage, or null where it is blocked (reading it can throw). */
   private storage(): Storage | null {
     try { return localStorage; } catch { return null; }
+  }
+
+  /** The tour for this portal, cut down to what this person can use and what is on screen now. */
+  private tourFor(): TourStep[] {
+    const doc = this.doc;
+    const present = (selector: string) => {
+      const el = doc.querySelector<HTMLElement>(selector);
+      if (!el || el.getClientRects().length === 0) return false;
+      const r = el.getBoundingClientRect();
+      // Not slid off the side (the menu on a phone) and not hidden inside a closed group.
+      return r.right > 0 && r.left < (doc.defaultView?.innerWidth ?? 0);
+    };
+    return visibleSteps(this.auth.portal === 'admin' ? ADMIN_TOUR : CUSTOMER_TOUR, { can: (p) => this.auth.can(p as never), present });
+  }
+
+  /** Started from the menus: shown again whenever asked, and nothing new is recorded. */
+  protected takeTour() {
+    this.navOpen.set(false);
+    const steps = this.tourFor();
+    if (steps.length) this.tourSteps.set(steps);
+  }
+
+  protected endTour() {
+    this.tourSteps.set(null);
+    const portal = this.auth.portal;
+    if (!this.auth.me()?.user.toursSeen?.includes(portal)) void this.auth.markTourSeen(portal).catch(() => undefined);
+  }
+
+  /** Once, about a second after a new person's first page is ready. Never over a dialog or an unfinished sign-in step. */
+  private maybeStartTour() {
+    if (this.tourAutoTried) return;
+    const seen = this.auth.me()?.user.toursSeen;
+    // Unknown means we cannot tell, so do not interrupt anyone.
+    if (!seen || seen.includes(this.auth.portal) || this.auth.next() !== 'NONE') return;
+    // Test and automation browsers are never interrupted, unless a test asks for the tour.
+    const nav = this.doc.defaultView?.navigator;
+    if (nav?.webdriver && this.storage()?.getItem('ci.tour.auto') !== '1') return;
+    this.tourAutoTried = true;
+    const timer = setTimeout(() => {
+      // A step that was demanded in the meantime: try again once it is done.
+      if (this.auth.next() !== 'NONE') {
+        this.tourAutoTried = false;
+        return;
+      }
+      if (this.doc.querySelector('.cf-dialog') || this.tourSteps()) return;
+      const steps = this.tourFor();
+      if (steps.length) this.tourSteps.set(steps);
+    }, 1000);
+    this.destroyRef.onDestroy(() => clearTimeout(timer));
   }
 
   protected openFeedback() {
