@@ -42,6 +42,10 @@ export class HostingController {
   @Get(':id') @RequireTenant('services:read')
   get(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.svc.get(ctx, id); }
 
+  /** Where to sign in to the control panel and as whom. Sets and shows no password. */
+  @Get(':id/panel-address') @RequireTenant('services:manage') @Header('Cache-Control', 'no-store')
+  panelAddress(@CurrentTenant() ctx: TenantContext, @Param('id', uuid) id: string) { return this.svc.panelAddress(ctx, id); }
+
   /** A new control panel password, shown once (FASTPANEL). Never cached; a few per hour at most. */
   @Post(':id/panel-login') @HttpCode(200) @Throttle({ default: { limit: 5, ttl: 3_600_000 } }) @RequireTenant('services:manage')
   @Header('Cache-Control', 'no-store')

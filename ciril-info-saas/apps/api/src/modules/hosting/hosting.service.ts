@@ -52,6 +52,27 @@ export class HostingService {
    * A new password for the account's control panel login (the customer's own, or a random one), returned once. Only for panels that do not email customers their login
    * (FASTPANEL); the old password stops working. The password is never stored or logged here.
    */
+  /** Where to sign in to the control panel, and as whom. Changes nothing: no password is set or shown. */
+  async panelAddress(ctx: TenantContext, id: string): Promise<{ url: string; username: string; canReset: boolean }> {
+    const account = await this.db.run(ctx, (tx) => tx.hostingAccount.findUnique({ where: { id }, select: { id: true, primaryDomain: true, status: true, panelUsername: true } }));
+    if (!account) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });
+    if (account.status !== 'ACTIVE' || !account.panelUsername) {
+      throw new ConflictException({ code: 'HOSTING_NOT_ACTIVE', message: account.status === 'SUSPENDED' ? 'This hosting is suspended, so its control panel cannot be opened.' : 'This hosting is not set up yet.' });
+    }
+    const provider = this.gateway.provider;
+    if (!provider.panelAddress || !provider.resetPanelLogin) {
+      throw new ConflictException({ code: 'PANEL_LOGIN_BY_EMAIL', message: 'Your control panel login was emailed to you when your hosting was set up. Use “Forgot password” on the panel if you need a new one.' });
+    }
+    try {
+      const where = await provider.panelAddress({ accountId: account.id, panelUsername: account.panelUsername, domain: account.primaryDomain });
+      return { ...where, canReset: true };
+    } catch (e) {
+      if (!(e instanceof ProvisioningError)) throw e;
+      if (e.message.includes('emails customers')) throw new ConflictException({ code: 'PANEL_LOGIN_BY_EMAIL', message: 'Your control panel login was emailed to you when your hosting was set up.' });
+      throw new ServiceUnavailableException({ code: 'PANEL_UNAVAILABLE', message: 'The control panel could not be reached just now. Please try again in a few minutes, or contact support.' });
+    }
+  }
+
   async panelLogin(ctx: TenantContext, id: string, meta: RequestMeta, password?: string): Promise<PanelLogin> {
     const account = await this.db.run(ctx, (tx) => tx.hostingAccount.findUnique({ where: { id }, select: { id: true, primaryDomain: true, status: true, panelUsername: true } }));
     if (!account) throw new NotFoundException({ code: 'HOSTING_NOT_FOUND', message: 'Hosting account not found.' });

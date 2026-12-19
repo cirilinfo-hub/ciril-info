@@ -223,10 +223,20 @@ export class HostingApi {
   setPhp(id: string, settings: Partial<Record<PhpSetting, string>>) {
     return firstValueFrom(this.http.put<void>(`${this.base}/${id}/panel/php`, { settings }));
   }
+  /** Where to sign in to the control panel and as whom. Changes nothing. */
+  panelAddress(id: string) {
+    return firstValueFrom(this.http.get<PanelAddress>(`${this.base}/${id}/panel-address`));
+  }
   /** Sets a new control panel password (the customer's own, or a generated one). The previous one stops working. */
   panelLogin(id: string, password?: string) {
     return firstValueFrom(this.http.post<PanelLogin>(`${this.base}/${id}/panel-login`, { password }));
   }
+}
+
+export interface PanelAddress {
+  url: string;
+  username: string;
+  canReset: boolean;
 }
 
 export interface PanelLogin {

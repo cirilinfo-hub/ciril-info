@@ -78,9 +78,9 @@ test.describe('Hosting', () => {
     // --- Control panel login: this test panel emails its own logins, so the customer is told that instead of a password
     await row.getByRole('button', { name: 'Control panel login' }).click();
     const loginDialog = page.getByRole('dialog', { name: new RegExp(`Control panel login for ${domain}`) });
-    await loginDialog.getByRole('button', { name: 'Set password' }).click();
     await expect(loginDialog.getByRole('alert')).toContainText('emailed to you');
-    await loginDialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(loginDialog.getByRole('button', { name: 'Reset password' })).toHaveCount(0);
+    await loginDialog.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(loginDialog).toBeHidden();
 
     // --- Staff see it, suspend it with a reason, and restore it
